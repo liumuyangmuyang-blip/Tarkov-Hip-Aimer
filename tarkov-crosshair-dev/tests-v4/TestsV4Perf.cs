@@ -53,6 +53,7 @@ namespace TarkovCrosshair.Tests
         static void PerfSetup(out Profile p, out GlobalSettings g, int variant)
         {
             p = new Profile();
+            p.LeanTapRevOn = false; // X25: the golden trace is the lean without 「侧头短按和换向」 (off = bit-identical)
             g = new GlobalSettings();
             g.Enabled = true;
             g.HandEnabled = true;

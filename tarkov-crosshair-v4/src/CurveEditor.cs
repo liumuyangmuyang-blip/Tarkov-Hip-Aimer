@@ -16,6 +16,10 @@ namespace TarkovCrosshair
         public Func<MoveCurve> Curve;
         /// <summary>Raised after a drag changed point i in the model.</summary>
         public event Action<int> PointChanged;
+        /// <summary>v5.3 (X19): when set, the 5 speeds edited / drawn come from here instead of Curve().Speeds (the 回正曲线).</summary>
+        public Func<double[]> SpeedsOf;
+        /// <summary>v5.3 (X19): also draw the position over time (∫ speed, 0 → 100 %) as a thin dashed line (live preview).</summary>
+        public bool ShowPosition;
 
         private int drag = -1;
 
@@ -48,6 +52,7 @@ namespace TarkovCrosshair
         {
             get
             {
+                if (SpeedsOf != null) return SpeedsOf();
                 MoveCurve c = Curve == null ? null : Curve();
                 return c == null ? null : c.Speeds;
             }
@@ -64,8 +69,7 @@ namespace TarkovCrosshair
             g.Clear(Theme.ColInput);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             RectangleF r = Plot;
-            MoveCurve c = Curve == null ? null : Curve();
-            double[] s = c == null ? null : c.Speeds;
+            double[] s = Speeds;
             float k = K;
             using (Pen grid = new Pen(Theme.ColBorder, 1f))
             using (Brush muted = new SolidBrush(Theme.ColMuted))
@@ -98,6 +102,16 @@ namespace TarkovCrosshair
                 line[i] = At(r, u, MotionCurve.SpeedAt(s, u));
             }
             using (Pen p = new Pen(Theme.ColAccent, 2f * k)) g.DrawLines(p, line);
+            if (ShowPosition)
+            {
+                PointF[] pl = new PointF[line.Length];
+                for (int i = 0; i < pl.Length; i++)
+                {
+                    double u = i / (double)(pl.Length - 1);
+                    pl[i] = At(r, u, 100.0 * MotionCurve.Progress(s, u));
+                }
+                using (Pen p = new Pen(Theme.ColMuted, 1.5f * k)) { p.DashStyle = DashStyle.Dash; g.DrawLines(p, pl); }
+            }
             float rad = 5f * k;
             for (int i = 0; i < MotionCurve.Points; i++)
             {

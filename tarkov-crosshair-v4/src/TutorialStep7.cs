@@ -300,6 +300,7 @@ namespace TarkovCrosshair
         {
             if (from == null || to == null) return;
             to.DurationMs = from.DurationMs;
+            to.MoveOn = from.MoveOn; // X21: 移动曲线 启用 (off = the built-in curve)
             if (from.Speeds != null && to.Speeds != null && from.Speeds.Length == to.Speeds.Length)
                 for (int i = 0; i < from.Speeds.Length; i++) to.Speeds[i] = from.Speeds[i];
         }

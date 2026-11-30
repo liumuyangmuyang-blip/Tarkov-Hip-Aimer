@@ -305,6 +305,10 @@ namespace TarkovCrosshair
                 try { Process.Start("explorer.exe", "\"" + Program.BaseDir.TrimEnd('\\') + "\""); }
                 catch (Exception ex) { ThemedDialog.Show(this, "没能打开设置文件夹：" + ex.Message, false); } // v5.0.2 (UI-C L7)
             }))));
+            // v5.3 (X26): 更新公告 again, any time
+            Button notice = Btn("更新公告", delegate { app.ShowUpdateNotice(this); });
+            Tip(notice, "再看一遍这个版本的更新内容");
+            w.Controls.Add(Line(notice));
             // v5.1 (decision 8, W25): 性能模式
             CheckBox perf = Check("性能模式", delegate { return G.PerfMode; }, delegate(bool v) { G.PerfMode = v; });
             Tip(perf, "关掉设置窗口里的动画和发光，界面每秒最多 30 帧；准星不受影响");
@@ -334,11 +338,11 @@ namespace TarkovCrosshair
             CheckBox realHide = Check("开镜/丢雷时真正隐藏准星窗口", delegate { return G.AdsRealHide; }, delegate(bool v) { G.AdsRealHide = v; });
             Tip(realHide, "开镜或丢雷时把准星窗口整个关掉，而不是只变透明。用来排查“开着准星游戏贴图变糊”。关掉再打开窗口会多花一点点时间。");
             CheckBox gpuLog = Check("显存诊断日志", delegate { return G.GpuDiagLog; }, delegate(bool v) { G.GpuDiagLog = v; });
-            Tip(gpuLog, "每秒把游戏用的显存写进 Data/crash.log，方便对比开 / 关准星时贴图是否掉档。不用时请关掉。");
+            Tip(gpuLog, "每秒把游戏用的显存写进「其他 Other/错误记录 Crash logs」里的 crash.log，方便对比开 / 关准星时贴图是否掉档。不用时请关掉。");
             d.Controls.Add(realHide);
             d.Controls.Add(Note("开镜或丢雷时把准星窗口整个关掉，而不是只变透明。用来排查“开着准星游戏贴图变糊”。关掉再打开窗口会多花一点点时间。", 560));
             d.Controls.Add(gpuLog);
-            d.Controls.Add(Note("每秒把游戏用的显存写进 Data/crash.log，方便对比开 / 关准星时贴图是否掉档。不用时请关掉。", 560));
+            d.Controls.Add(Note("每秒把游戏用的显存写进「其他 Other/错误记录 Crash logs」里的 crash.log，方便对比开 / 关准星时贴图是否掉档。不用时请关掉。", 560));
             Control gDiag = AdvOnly(Fold("排查贴图变糊（高级）", d));
             TableLayoutPanel root = HeldStack(gRes, gDisp, gGame, gWin, gNet, gDiag);
             ReleaseHeldOnShow(root); // v5.1.1 (P3): held through the first fill, one layout pass on the first show

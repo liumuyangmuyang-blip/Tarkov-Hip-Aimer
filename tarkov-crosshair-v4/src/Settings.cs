@@ -367,24 +367,113 @@ namespace TarkovCrosshair
         [DataMember(Name = "DurationMs")] public double DurationMs;
         [DataMember(Name = "Speeds")] public double[] Speeds;
 
+        // ---- v5.3 (X19, Leo 30 Nov 2026): tunables of this axis (CurveAD = A/D, CurveWS = W/S). Every default reproduces the
+        // v5.2 engine bit for bit. Older files without them get these defaults (SetTuneDefaults runs before reading). ----
+        /// <summary>回正曲线: false (default) = the way back after a real hold uses the move curve and 总时长 × 回程时间 (as v5.2);
+        /// true = ReturnSpeeds over ReturnMs × 回程时间.</summary>
+        [DataMember(Name = "ReturnOwn")] public bool ReturnOwn;
+        /// <summary>回正曲线 speeds (5 points like Speeds). null / short -> a copy of Speeds (Validate).</summary>
+        [DataMember(Name = "ReturnSpeeds")] public double[] ReturnSpeeds;
+        /// <summary>回正时间: from the full offset back to rest, ms (used when ReturnOwn).</summary>
+        [DataMember(Name = "ReturnMs")] public double ReturnMs;
+        /// <summary>短按回去时间 %: the way back after a short / alternating press takes this % of its normal time (100 = v5.2).</summary>
+        [DataMember(Name = "TapBackPct")] public double TapBackPct;
+        /// <summary>回去最快倍数: a way back after a short press is never faster than this × the normal speed (2 = v5.2).</summary>
+        [DataMember(Name = "AltMaxSpeed")] public double AltMaxSpeed;
+        /// <summary>来回快按幅度 %: during AltWindowMs of a press that starts right after a way back, the crosshair climbs at this %
+        /// of its normal speed (100 = off, v5.2).</summary>
+        [DataMember(Name = "AltDampPct")] public double AltDampPct;
+        /// <summary>来回快按判定时间 ms: a press starting this soon after a way back began counts as 来回快按; the damping also lasts
+        /// this long into the press.</summary>
+        [DataMember(Name = "AltWindowMs")] public double AltWindowMs;
+        /// <summary>短按后换向: 减速回去时间 % / 中间多停 ms / 加速出去时间 % (of the v5.2 times; 100 / 0 / 100 = v5.2).</summary>
+        [DataMember(Name = "RevTapBackPct")] public double RevTapBackPct;
+        [DataMember(Name = "RevTapPauseMs")] public double RevTapPauseMs;
+        [DataMember(Name = "RevTapOutPct")] public double RevTapOutPct;
+        /// <summary>长按后换向 (the press had reached its offset and was held ≥ 总时长): the same three.</summary>
+        [DataMember(Name = "RevHoldBackPct")] public double RevHoldBackPct;
+        [DataMember(Name = "RevHoldPauseMs")] public double RevHoldPauseMs;
+        [DataMember(Name = "RevHoldOutPct")] public double RevHoldOutPct;
+
+        // ---- v5.3 (X21, Leo 30 Nov 2026): 「启用」 switch of each group of this axis. Off = the engine uses the built-in
+        // (v5.2-identical) behaviour of that group, whatever values are stored. 回正曲线's switch is ReturnOwn (above). ----
+        /// <summary>移动曲线 启用: true = DurationMs / Speeds; false = the built-in v5.2 curve (Profile.RecommendedCurveMs / RecommendedSpeeds).</summary>
+        [DataMember(Name = "MoveOn")] public bool MoveOn;
+        /// <summary>短按和来回快按 启用: TapBackPct, AltMaxSpeed, AltDampPct, AltWindowMs, RevTap* (off = 100 / 2 / 100 / 300, 100 / 0 / 100).</summary>
+        [DataMember(Name = "AltOn")] public bool AltOn;
+        /// <summary>长按后换向 启用: RevHold* (off = 100 / 0 / 100).</summary>
+        [DataMember(Name = "RevOn")] public bool RevOn;
+        /// <summary>1 = the 启用 switches above were written by v5.3 X21 or later. A file without it (v5.2 / earlier v5.3) gets
+        /// them from its values in Validate: MoveOn = the curve is not the v5.2 推荐 curve, AltOn / RevOn = a value of that group
+        /// is not its default.</summary>
+        [DataMember(Name = "OnVer")] public int OnVer;
+
+        public const double PctMin = 10, PctMax = 400, AltMaxSpeedMin = 0.5, AltMaxSpeedMax = 10, DefaultAltMaxSpeed = 2;
+        public const double AltDampPctMin = 0, AltDampPctMax = 100, AltWindowMsMin = 0, AltWindowMsMax = 1500, DefaultAltWindowMs = 300;
+        public const double ExtraPauseMsMax = 1000;
+        /// <summary>X21: smallest 总时长 / 回正时间 the boxes offer (older files keep a smaller stored value).</summary>
+        public const double UiMinMs = 20;
+
+        /// <summary>X21: the 总时长 the engine uses (the built-in v5.2 one while 移动曲线 is off).</summary>
+        public double EffMs { get { return MoveOn ? DurationMs : Profile.RecommendedCurveMs; } }
+        /// <summary>X21: the speeds the engine uses (the shared built-in array while off: read only).</summary>
+        public double[] EffSpeeds { get { return MoveOn ? Speeds : Profile.RecommendedSpeeds; } }
+
+        /// <summary>X21: true when a value of 「短按和来回快按」 differs from its default.</summary>
+        public bool AltValuesCustom
+        {
+            get
+            {
+                return TapBackPct != 100 || AltMaxSpeed != DefaultAltMaxSpeed || AltDampPct != 100 || AltWindowMs != DefaultAltWindowMs
+                    || RevTapBackPct != 100 || RevTapPauseMs != 0 || RevTapOutPct != 100;
+            }
+        }
+
+        /// <summary>X21: true when a value of 「长按后换向」 differs from its default.</summary>
+        public bool RevValuesCustom { get { return RevHoldBackPct != 100 || RevHoldPauseMs != 0 || RevHoldOutPct != 100; } }
+
         public MoveCurve() { SetDefaults(); }
 
-        public MoveCurve(double ms, double[] speeds) { DurationMs = ms; Speeds = (double[])speeds.Clone(); }
+        public MoveCurve(double ms, double[] speeds) { DurationMs = ms; Speeds = (double[])speeds.Clone(); SetTuneDefaults(); }
 
         /// <summary>v4.1 (BRUTE40 P2-2): a curve read from a file without a usable Speeds list gets null here, so Validate gives
         /// it the 推荐 speeds instead of the deleted v2.3 feel (v1-v2.3 files have no curve at all: Profile.Validate migrates
         /// them from FollowMs and keeps their old feel).</summary>
         [OnDeserializing]
-        private void OnDeserializing(StreamingContext c) { SetDefaults(); Speeds = null; }
+        private void OnDeserializing(StreamingContext c) { SetDefaults(); Speeds = null; ReturnSpeeds = null; ReturnMs = double.NaN; OnVer = 0; } // X19: absent -> copy of Speeds / DurationMs (Validate); X21: OnVer absent -> switches from the values
 
         /// <summary>Class default: 100 ms with the old (pre-v2.4) speeds. Not offered in the UI any more (v4.0); new profiles use
         /// SetRecommended, and a curve read from a file without Speeds gets 推荐 (see OnDeserializing).</summary>
-        public void SetDefaults() { DurationMs = DefaultMs; Speeds = MotionCurve.V23Feel(); }
+        public void SetDefaults() { DurationMs = DefaultMs; Speeds = MotionCurve.V23Feel(); SetTuneDefaults(); }
+
+        /// <summary>v5.3 (X19): every new tunable back to its v5.2-identical default (回正曲线 follows the move curve again;
+        /// ReturnSpeeds / ReturnMs become a copy of Speeds / DurationMs, so ticking 「回正用自己的曲线」 changes nothing at first).</summary>
+        public void SetTuneDefaults()
+        {
+            ReturnOwn = false;
+            ReturnSpeeds = Speeds == null ? null : (double[])Speeds.Clone();
+            ReturnMs = DurationMs;
+            TapBackPct = 100; AltMaxSpeed = DefaultAltMaxSpeed; AltDampPct = 100; AltWindowMs = DefaultAltWindowMs;
+            RevTapBackPct = 100; RevTapPauseMs = 0; RevTapOutPct = 100;
+            RevHoldBackPct = 100; RevHoldPauseMs = 0; RevHoldOutPct = 100;
+            // X21: a curve made in code uses its stored values (as before X21); files say so themselves (OnVer 1) or are migrated
+            MoveOn = true; AltOn = true; RevOn = true; OnVer = 1;
+        }
+
+        /// <summary>v5.3 (X19): 「回正曲线」 back to the move curve (shape and time copied, ReturnOwn off).</summary>
+        public void ResetReturnCurve()
+        {
+            ReturnOwn = false;
+            double[] sp = EffSpeeds; // X21: the curve the engine uses (the built-in one while 移动曲线 is off)
+            ReturnSpeeds = sp == null ? null : (double[])sp.Clone();
+            ReturnMs = EffMs;
+        }
 
         public MoveCurve Clone()
         {
             MoveCurve c = (MoveCurve)MemberwiseClone();
             c.Speeds = Speeds == null ? (double[])Profile.RecommendedSpeeds.Clone() : (double[])Speeds.Clone();
+            c.ReturnSpeeds = ReturnSpeeds == null ? null : (double[])ReturnSpeeds.Clone();
             return c;
         }
 
@@ -395,6 +484,7 @@ namespace TarkovCrosshair
         {
             DurationMs = Profile.RecommendedCurveMs;
             Speeds = (double[])Profile.RecommendedSpeeds.Clone();
+            if (!ReturnOwn) ResetReturnCurve(); // X19: a following 回正曲线 keeps showing the move curve
         }
 
         /// <summary>True when this curve is exactly the 推荐 curve.</summary>
@@ -422,6 +512,42 @@ namespace TarkovCrosshair
                 s[i] = Math.Round(Clamp.D(v, 0, 100, def[i]));
             }
             Speeds = s;
+            // v5.3 (X19): the new tunables (a missing / bad value gets its v5.2-identical default)
+            double[] r = new double[MotionCurve.Points];
+            bool rOk = ReturnSpeeds != null && ReturnSpeeds.Length >= MotionCurve.Points;
+            for (int i = 0; i < r.Length; i++) r[i] = rOk ? Math.Round(Clamp.D(ReturnSpeeds[i], 0, 100, s[i])) : s[i];
+            ReturnSpeeds = r;
+            ReturnMs = Math.Round(Clamp.D(ReturnMs, 0, MotionCurve.MaxDurationMs, DurationMs));
+            TapBackPct = Math.Round(Clamp.D(TapBackPct, PctMin, PctMax, 100));
+            AltMaxSpeed = Math.Round(Clamp.D(AltMaxSpeed, AltMaxSpeedMin, AltMaxSpeedMax, DefaultAltMaxSpeed) * 10) / 10;
+            AltDampPct = Math.Round(Clamp.D(AltDampPct, AltDampPctMin, AltDampPctMax, 100));
+            AltWindowMs = Math.Round(Clamp.D(AltWindowMs, AltWindowMsMin, AltWindowMsMax, DefaultAltWindowMs));
+            RevTapBackPct = Math.Round(Clamp.D(RevTapBackPct, PctMin, PctMax, 100));
+            RevTapPauseMs = Math.Round(Clamp.D(RevTapPauseMs, 0, ExtraPauseMsMax, 0));
+            RevTapOutPct = Math.Round(Clamp.D(RevTapOutPct, PctMin, PctMax, 100));
+            RevHoldBackPct = Math.Round(Clamp.D(RevHoldBackPct, PctMin, PctMax, 100));
+            RevHoldPauseMs = Math.Round(Clamp.D(RevHoldPauseMs, 0, ExtraPauseMsMax, 0));
+            RevHoldOutPct = Math.Round(Clamp.D(RevHoldOutPct, PctMin, PctMax, 100));
+            if (OnVer < 1)
+            {
+                // X21: a v5.2 / older v5.3 file: each group is on only where its values differ from the built-in behaviour
+                // (the engine result is the same either way; ReturnOwn keeps its own stored meaning)
+                MoveOn = !IsRecommended;
+                AltOn = AltValuesCustom;
+                RevOn = RevValuesCustom;
+                OnVer = 1;
+            }
+        }
+
+        /// <summary>v5.3 (X19): true when every new tunable of this axis is at its v5.2-identical default.</summary>
+        public bool TuneIsDefault
+        {
+            get
+            {
+                return !ReturnOwn && TapBackPct == 100 && AltMaxSpeed == DefaultAltMaxSpeed && AltDampPct == 100
+                    && RevTapBackPct == 100 && RevTapPauseMs == 0 && RevTapOutPct == 100
+                    && RevHoldBackPct == 100 && RevHoldPauseMs == 0 && RevHoldOutPct == 100;
+            }
         }
     }
 
@@ -872,6 +998,22 @@ namespace TarkovCrosshair
         [DataMember(Name = "LeanEX")] public double LeanEX;
         [DataMember(Name = "LeanEY")] public double LeanEY;
         [DataMember(Name = "LeanMs")] public double LeanMs;
+        // v5.3 (X22, Leo 30 Nov 2026) 侧头加速曲线: on = lean in / out / Q<->E run along LeanCurveSpeeds (5 points, as the 移动曲线)
+        // over LeanCurveMs (LeanCurve.cs). Off (every older file) = LeanMs with the old ease, bit-identical.
+        [DataMember(Name = "LeanCurveOn")] public bool LeanCurveOn;
+        [DataMember(Name = "LeanCurveMs")] public double LeanCurveMs;
+        [DataMember(Name = "LeanCurveSpeeds")] public double[] LeanCurveSpeeds;
+        // v5.3 (X25, Leo 30 Nov 2026) 「短按和换向」: on (default, also for every older file) = the 短按 / 换向 rules of the movement as
+        // before, bit for bit (短按阈值 / 换向最短时间 / 回程时间 / 换向停顿 and the 「短按和来回快按」「长按后换向」 groups). Off = plain
+        // movement: a short tap travels like a hold, A↔D / W↔S go straight to the other side (MotionEngine.StartPlainLeg).
+        [DataMember(Name = "TapRevOn")] public bool TapRevOn;
+        // X25 「侧头短按和换向」: on (default, also for every older file) = the same 短按 / 换向 rule for Q / E (LeanTapRev) with these
+        // four tunables (start = the A/D values, same ranges as the movement ones); off = the lean exactly as before X25.
+        [DataMember(Name = "LeanTapRevOn")] public bool LeanTapRevOn;
+        [DataMember(Name = "LeanTapThresholdMs")] public double LeanTapThresholdMs;
+        [DataMember(Name = "LeanReverseMinMs")] public double LeanReverseMinMs;
+        [DataMember(Name = "LeanReturnTimePct")] public double LeanReturnTimePct;
+        [DataMember(Name = "LeanReversePauseMs")] public double LeanReversePauseMs;
 
         // X14 (Leo 21 Nov 2026) 站立侧身: where the ring goes while leaning with NO movement key held (UI coords, from the screen
         // centre like LeanQX/EX). StandLeanSame = 和移动时一样 (default, also for every older file): the engine ignores the four
@@ -904,6 +1046,9 @@ namespace TarkovCrosshair
         [DataMember(Name = "SavedDefault", EmitDefaultValue = false)] public Profile SavedDefault;
         /// <summary>Local time of the snapshot, "yyyy-MM-dd HH:mm".</summary>
         [DataMember(Name = "SavedDefaultAt", EmitDefaultValue = false)] public string SavedDefaultAt;
+        /// <summary>v5.3 (X19b, Leo 30 Nov 2026): the default slot last restored on this profile, for the anonymous settings
+        /// snapshot only: 0 = none (never written, so older / untouched files are unchanged), 1 = v5.2 推荐, 2 = 最新推荐, 3 = 我的默认.</summary>
+        [DataMember(Name = "DefaultsSlotUsed", EmitDefaultValue = false)] public int DefaultsSlotUsed;
 
         public Profile() { SetDefaults(); }
 
@@ -935,6 +1080,8 @@ namespace TarkovCrosshair
             Dirs = NewZeroDirs();
             RecoilMaxPx = 40; RecoilRiseMs = 300; RecoilClickKickPx = 8; RecoilFallMs = 250; RecoilDriftX = 0; RecoilDelayMs = 60;
             LeanQX = -30; LeanQY = -5; LeanEX = 30; LeanEY = -5; LeanMs = 150;
+            LeanCurveOn = false; LeanCurveMs = LeanCurve.DefaultMs; LeanCurveSpeeds = LeanCurve.DefaultSpeeds(); // X22
+            SetTapRevDefaults(); // X25
             StandLeanSame = true; StandLeanQX = 0; StandLeanQY = 0; StandLeanEX = 0; StandLeanEY = 0; // X14
             StandLeanHand = NewAutoStandLeanHand();
             HandSwitchMs = 300;
@@ -1056,6 +1203,14 @@ namespace TarkovCrosshair
             return l;
         }
 
+        /// <summary>X25: 「短按和换向」 and 「侧头短按和换向」 on, lean tunables = the A/D movement values (200 ms / 250 ms / 100 % / 0 ms).</summary>
+        public void SetTapRevDefaults()
+        {
+            TapRevOn = true; LeanTapRevOn = true;
+            LeanTapThresholdMs = LeanTapRev.DefaultTapMs; LeanReverseMinMs = LeanTapRev.DefaultReverseMinMs;
+            LeanReturnTimePct = LeanTapRev.DefaultReturnPct; LeanReversePauseMs = LeanTapRev.DefaultPauseMs;
+        }
+
         /// <summary>Deep copy, including the saved-default snapshot.</summary>
         public Profile Clone()
         {
@@ -1070,6 +1225,7 @@ namespace TarkovCrosshair
             p.Jump = Jump == null ? new JumpSettings() : Jump.Clone();
             p.HandCustom = CloneHand(HandCustom);
             p.StandLeanHand = CloneStandLeanHand(StandLeanHand); // X14
+            p.LeanCurveSpeeds = LeanCurveSpeeds == null ? null : (double[])LeanCurveSpeeds.Clone(); // X22
             p.SavedDefault = SavedDefault == null ? null : SavedDefault.Clone();
             return p;
         }
@@ -1145,21 +1301,50 @@ namespace TarkovCrosshair
             Profile cached = leoDefaultCache;
             if (cached == null && !leoDefaultParsing && !leoDefaultFailed)
             {
-                leoDefaultParsing = true;
-                try
-                {
-                    GlobalSettings g; string err;
-                    if (SettingsIO.TryParse(LeoDefaultJson.Text, out g, out err) && g != null)
-                    {
-                        Profile src = g.FindProfile(LeoDefaultJson.ProfileName) ?? g.FindProfile(g.ActiveProfile);
-                        if (src != null) { cached = src.CloneValues(); leoDefaultCache = cached; }
-                    }
-                }
-                catch (Exception) { cached = null; }
-                finally { leoDefaultParsing = false; }
-                if (cached == null) leoDefaultFailed = true; // v5.0.1: parse once even when it fails (no re-parse per call)
+                cached = ParseBuiltIn(LeoDefaultJson.Text, LeoDefaultJson.ProfileName);
+                if (cached != null) leoDefaultCache = cached;
+                else leoDefaultFailed = true; // v5.0.1: parse once even when it fails (no re-parse per call)
             }
             if (cached == null) return CreateLeoDefaultLegacy(name);
+            Profile p = cached.CloneValues();
+            p.Name = name;
+            return p;
+        }
+
+        /// <summary>v5.3 (X19): the values of one profile of a built-in settings text (null when it cannot be read).</summary>
+        private static Profile ParseBuiltIn(string text, string profileName)
+        {
+            Profile cached = null;
+            leoDefaultParsing = true;
+            try
+            {
+                GlobalSettings g; string err;
+                if (SettingsIO.TryParse(text, out g, out err) && g != null)
+                {
+                    Profile src = g.FindProfile(profileName) ?? g.FindProfile(g.ActiveProfile);
+                    if (src != null) cached = src.CloneValues();
+                }
+            }
+            catch (Exception) { cached = null; }
+            finally { leoDefaultParsing = false; }
+            return cached;
+        }
+
+        private static volatile Profile leoDefaultV52Cache;
+        private static volatile bool leoDefaultV52Failed;
+
+        /// <summary>v5.3 (X19, Leo 30 Nov 2026) 「v5.2 推荐」: the built-in default exactly as shipped in v5.2 (LeoDefaultV52Json,
+        /// frozen), under the given name. Falls back to CreateLeoDefault if that text cannot be read.</summary>
+        public static Profile CreateLeoDefaultV52(string name)
+        {
+            Profile cached = leoDefaultV52Cache;
+            if (cached == null && !leoDefaultParsing && !leoDefaultV52Failed)
+            {
+                cached = ParseBuiltIn(LeoDefaultV52Json.Text, LeoDefaultV52Json.ProfileName);
+                if (cached != null) leoDefaultV52Cache = cached;
+                else leoDefaultV52Failed = true;
+            }
+            if (cached == null) return CreateLeoDefault(name);
             Profile p = cached.CloneValues();
             p.Name = name;
             return p;
@@ -1448,6 +1633,15 @@ namespace TarkovCrosshair
             LeanQX = Clamp.D(LeanQX, -500, 500, -30); LeanQY = Clamp.D(LeanQY, -500, 500, -5);
             LeanEX = Clamp.D(LeanEX, -500, 500, 30); LeanEY = Clamp.D(LeanEY, -500, 500, -5);
             LeanMs = Clamp.D(LeanMs, 0, 2000, 150);
+            // X22 侧头加速曲线: 20..2000 ms; exactly 5 speeds 0..100 (missing / wrong length -> the built-in curve)
+            LeanCurveMs = Clamp.D(LeanCurveMs, LeanCurve.MinMs, LeanCurve.MaxMs, LeanCurve.DefaultMs);
+            if (LeanCurveSpeeds == null || LeanCurveSpeeds.Length != MotionCurve.Points) LeanCurveSpeeds = LeanCurve.DefaultSpeeds();
+            else { double[] ls = new double[MotionCurve.Points]; for (int i = 0; i < ls.Length; i++) ls[i] = Clamp.D(LeanCurveSpeeds[i], 0, 100, 0); LeanCurveSpeeds = ls; }
+            // X25 侧头短按和换向: the movement ranges (GlobalSettings), whole numbers
+            LeanTapThresholdMs = Math.Round(Clamp.D(LeanTapThresholdMs, GlobalSettings.TapThresholdMsMin, GlobalSettings.TapThresholdMsMax, LeanTapRev.DefaultTapMs));
+            LeanReverseMinMs = Math.Round(Clamp.D(LeanReverseMinMs, GlobalSettings.ReverseMinMsMin, GlobalSettings.ReverseMinMsMax, LeanTapRev.DefaultReverseMinMs));
+            LeanReturnTimePct = Math.Round(Clamp.D(LeanReturnTimePct, GlobalSettings.ReturnTimePctMin, GlobalSettings.ReturnTimePctMax, LeanTapRev.DefaultReturnPct));
+            LeanReversePauseMs = Math.Round(Clamp.D(LeanReversePauseMs, GlobalSettings.ReversePauseMsMin, GlobalSettings.ReversePauseMsMax, LeanTapRev.DefaultPauseMs));
             // X14 站立侧身: same ±500 limits as the lean; exactly 2 换手 items (older files have none: 自动)
             StandLeanQX = Clamp.D(StandLeanQX, -500, 500, 0); StandLeanQY = Clamp.D(StandLeanQY, -500, 500, 0);
             StandLeanEX = Clamp.D(StandLeanEX, -500, 500, 0); StandLeanEY = Clamp.D(StandLeanEY, -500, 500, 0);
@@ -1473,6 +1667,7 @@ namespace TarkovCrosshair
                 if (SavedDefaultAt == null) SavedDefaultAt = "";
             }
             else SavedDefaultAt = null;
+            if (DefaultsSlotUsed < 0 || DefaultsSlotUsed > 3) DefaultsSlotUsed = 0; // X19b
         }
 
         /// <summary>
@@ -1634,6 +1829,11 @@ namespace TarkovCrosshair
         public const int FormatVersion = 2;
 
         [DataMember(Name = "Version")] public int Version;
+        /// <summary>v5.3 (X21b): the app version that last wrote this file ("v5.3"); absent in files of older versions, which
+        /// SettingsIO.Load upgrades once (SettingsIO.UpgradeTo53). EmitDefaultValue=false: null is not written.</summary>
+        [DataMember(Name = "AppVersion", EmitDefaultValue = false)] public string AppVersion;
+        /// <summary>v5.3 (X21b): the version this build writes into AppVersion (= Program.Version).</summary>
+        public const string CurrentAppVersion = "v5.3";
         [DataMember(Name = "ActiveProfile")] public string ActiveProfile;
         [DataMember(Name = "Enabled")] public bool Enabled;
         [DataMember(Name = "Keys")] public KeyBindings Keys;
@@ -1756,8 +1956,9 @@ namespace TarkovCrosshair
         /// <summary>X13: W/S 换向停顿 ms (0..300, default 0).</summary>
         [DataMember(Name = "WsReversePauseMs")] public double WsReversePauseMs;
         public const double AmmoReloadMsMin = 300, AmmoReloadMsMax = 6000, AmmoQuickReloadMsMin = 200, AmmoQuickReloadMsMax = 4000;
-        public const double TapThresholdMsMin = 60, TapThresholdMsMax = 250, ReverseMinMsMin = 0, ReverseMinMsMax = 600;
-        public const double ReturnTimePctMin = 25, ReturnTimePctMax = 300, ReversePauseMsMin = 0, ReversePauseMsMax = 300;
+        // X21 (Leo 30 Nov 2026): wider ranges (were 60..250 / 0..600 / 25..300 / 0..300; every old value still fits)
+        public const double TapThresholdMsMin = 20, TapThresholdMsMax = 600, ReverseMinMsMin = 0, ReverseMinMsMax = 1500;
+        public const double ReturnTimePctMin = 10, ReturnTimePctMax = 400, ReversePauseMsMin = 0, ReversePauseMsMax = 1000;
         // v5.1 R3 (Leo round 2): weapon-switch handling is removed. AmmoWeaponKeysMain / Other below are kept ONLY so older v5.1
         // files import and round-trip; no UI, no engine use.
         /// <summary>主武器 keys (VK list): pressing one = back on the main weapon (count resumes).</summary>
@@ -1919,7 +2120,7 @@ namespace TarkovCrosshair
             SettingsTopMost = true; ShowSettingsOnStart = true; HideOnFreeLook = true;
             HandEnabled = true; HandMode = "toggle";
             ResBaseW = 2160; ResBaseH = 1440; ResGameW = 2160; ResGameH = 1440;
-            OnlyWhenGameFocused = true; GameWindowTitle = DefaultGameWindowTitle;
+            OnlyWhenGameFocused = false; GameWindowTitle = DefaultGameWindowTitle; // X25 (Leo 30 Nov 2026): the crosshair always shows by default
             Autostart = false; SplashOnStart = true; BoostEnabled = true; // Leo 21 Nov 2026 tuned default (X18): 开机自启 off by default
             AdsCancelTabEsc = true; AdsIgnoreAltCtrl = true; AdsCancelSprint = true;
             LeanCancelSprint = true; TutorialDone = false;
@@ -1999,6 +2200,7 @@ namespace TarkovCrosshair
         public static GlobalSettings CreateDefault()
         {
             GlobalSettings g = new GlobalSettings();
+            g.AppVersion = CurrentAppVersion; // X21b: a fresh file is never "upgraded"
             g.Enabled = true;
             g.Keys = new KeyBindings();
             g.Keys.Toggle = 0x7B;          // F12
@@ -2010,7 +2212,7 @@ namespace TarkovCrosshair
             // (X18: a fresh install / empty file gets Leo's screen on top: ApplyLeoScreen, called by SettingsIO.FreshDefaults)
             g.SettingsTopMost = true; g.ShowSettingsOnStart = true; g.HideOnFreeLook = true;
             g.HandEnabled = true; g.HandMode = "toggle";
-            g.OnlyWhenGameFocused = true; g.GameWindowTitle = DefaultGameWindowTitle;
+            g.OnlyWhenGameFocused = false; g.GameWindowTitle = DefaultGameWindowTitle; // X25 (Leo 30 Nov 2026): always shows by default
             g.Autostart = false; g.SplashOnStart = true; g.BoostEnabled = true; // Leo 21 Nov 2026 tuned default (X18): autostart off
             g.Profiles.Add(Profile.CreateLeoDefault(DefaultProfileName));
             g.ActiveProfile = DefaultProfileName;
@@ -2126,6 +2328,37 @@ namespace TarkovCrosshair
         {
             if (p.SavedDefault == null) return p;
             return ReplaceValues(p, p.SavedDefault);
+        }
+
+        /// <summary>v5.3 (X19): the three default slots of the 移动 page / 「恢复 ▾」 menu.</summary>
+        public const int SlotV52 = 0, SlotLatest = 1, SlotMine = 2;
+
+        /// <summary>v5.3 (X19) 「v5.2 推荐」 (SlotV52, Profile.CreateLeoDefaultV52) / 「最新推荐」 (SlotLatest, CreateLeoDefault):
+        /// p's values = that built-in profile; the name, the 「存为我的默认」 snapshot and every 外观 value stay (as the v5.2
+        /// 「恢复到 Leo 推荐」 did); keys and globals untouched. SlotMine = RestoreSaved. Returns the new profile (p when nothing changed).</summary>
+        public Profile RestoreSlot(Profile p, int slot)
+        {
+            if (p == null) return p;
+            if (slot == SlotMine)
+            {
+                if (p.SavedDefault == null) return p;
+                Profile m = RestoreSaved(p);
+                m.DefaultsSlotUsed = SlotMine + 1; // X19b: for the settings snapshot (defaults_slot)
+                return m;
+            }
+            Profile src = slot == SlotV52 ? Profile.CreateLeoDefaultV52(p.Name) : Profile.CreateLeoDefault(p.Name);
+            src.DefaultsSlotUsed = slot + 1; // X19b
+            int idx = Profiles.IndexOf(p);
+            Profile n = src.CloneValues();
+            n.Name = p.Name;
+            n.SavedDefault = p.SavedDefault == null ? null : p.SavedDefault.CloneValues();
+            n.SavedDefaultAt = p.SavedDefaultAt;
+            // 外观 is the player's own choice (v5.0.2, W18): look, 强化准星, 换手颜色 and Style stay as they are
+            n.CopyAppearanceFrom(p);
+            n.Validate();
+            if (idx >= 0) Profiles[idx] = n;
+            if (ActiveProfile == p.Name) ActiveProfile = n.Name;
+            return n;
         }
 
         /// <summary>Adds validated copies of the profiles (clashing names get " (2)"), returns the first added name.</summary>
@@ -2740,7 +2973,11 @@ namespace TarkovCrosshair
 
         /// <summary>v5.0.2 (W19, Leo): runtime files (settings.json, crash.log, shade-*.json, filter-prefs.json, backups, *.bad,
         /// *.tmp) live in this sub-folder next to the exe, never at the top level.</summary>
-        public const string DataFolderName = "数据 Data";
+        public const string DataFolderName = "设置数据 Settings"; // v5.3 (X21b, Leo 30 Nov 2026): was 数据 Data
+        /// <summary>v5.3 (X21b): the settings folder of v5.0.2-v5.2; its files move into DataFolderName, then it is removed if empty.</summary>
+        public const string LegacyDataFolderName = "数据 Data";
+        /// <summary>v5.3 (X21b): sub-folder of DataFolderName with a copy of the old data, made once by the v5.3 upgrade (never deleted).</summary>
+        public const string OldDataFolderName = "用户旧数据 Old settings";
 
         private static readonly object dataDirLock = new object();
         private static string dataDirCache;
@@ -2773,7 +3010,7 @@ namespace TarkovCrosshair
 
         /// <summary>Exact runtime file names moved into 「数据 Data」.</summary>
         public static readonly string[] RuntimeFileNames = new string[] {
-            "settings.json", "crash.log", "crash.old.log", "shade-settings.json", "shade-recovery.json", "shade-engine.lock",
+            "settings.json", "shade-settings.json", /* X21b: crash logs -> 其他 Other (AppLayout) */ "shade-recovery.json", "shade-engine.lock",
             "filter-prefs.json", "net-prefs.json", "ui-advanced.txt", "pilot-presets.json", "startup.jitprofile" };
 
         /// <summary>Name stems of our backups / damaged / temp files (settings.before-import-*.json, shade-recovery.bad-*.json,
@@ -2836,6 +3073,7 @@ namespace TarkovCrosshair
             }
             try
             {
+                MoveLegacyData(exe, data, ref note); // X21b: 数据 Data (v5.0.2-v5.2) -> 设置数据 Settings
                 if (SamePath(old, data) || !Directory.Exists(old)) return data;
                 int moved = 0;
                 List<string> failed = new List<string>();
@@ -2860,11 +3098,56 @@ namespace TarkovCrosshair
                     catch (Exception) { failed.Add(name + " (rename)"); }
                 }
                 if (moved > 0 || failed.Count > 0)
-                    note = "data folder: moved " + moved + " file(s) from " + old + " to " + data
+                    note = (note == null ? "" : note + "; ") + "data folder: moved " + moved + " file(s) from " + old + " to " + data
                         + (failed.Count > 0 ? "; not moved: " + string.Join(", ", failed.ToArray()) : "");
             }
             catch (Exception ex) { note = "data folder: migration from " + old + " failed: " + ex.GetType().Name; }
             return data;
+        }
+
+        /// <summary>v5.3 (X21b): every file and sub-folder of exeDir\数据 Data moves into 'data' (设置数据 Settings); a name that is
+        /// already there is kept and the moved one gets &lt;name&gt;.old-N (nothing is deleted). 数据 Data is removed when empty.
+        /// Never throws; note gets one log line when something moved or failed.</summary>
+        public static void MoveLegacyData(string exeDir, string data, ref string note)
+        {
+            string legacy = Path.Combine(exeDir ?? "", LegacyDataFolderName);
+            try
+            {
+                if (!Directory.Exists(legacy) || SamePath(legacy, data)) return;
+                int moved = 0; List<string> failed = new List<string>();
+                foreach (string f in Directory.GetFiles(legacy))
+                {
+                    string name = Path.GetFileName(f);
+                    try { File.Move(f, FreeTarget(data, name)); moved++; }
+                    catch (Exception) { failed.Add(name); }
+                }
+                foreach (string d in Directory.GetDirectories(legacy))
+                {
+                    string name = Path.GetFileName(d);
+                    try { Directory.Move(d, FreeTarget(data, name)); moved++; }
+                    catch (Exception) { failed.Add(name + "\\"); }
+                }
+                bool removed = false;
+                try { if (Directory.GetFileSystemEntries(legacy).Length == 0) { Directory.Delete(legacy, false); removed = true; } } catch (Exception) { }
+                if (moved > 0 || failed.Count > 0 || removed)
+                    note = (note == null ? "" : note + "; ") + "settings folder: moved " + moved + " item(s) from 「" + LegacyDataFolderName + "」"
+                        + (failed.Count > 0 ? "; not moved: " + string.Join(", ", failed.ToArray()) : "") + (removed ? "; removed the empty folder" : "");
+            }
+            catch (Exception ex) { note = (note == null ? "" : note + "; ") + "settings folder: moving 「" + LegacyDataFolderName + "」 failed: " + ex.GetType().Name; }
+        }
+
+        /// <summary>dir\name, or dir\&lt;stem&gt;.old-N&lt;ext&gt; when that name is taken.</summary>
+        private static string FreeTarget(string dir, string name)
+        {
+            string t = Path.Combine(dir, name);
+            if (!File.Exists(t) && !Directory.Exists(t)) return t;
+            string stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
+            for (int i = 1; i < 1000; i++)
+            {
+                t = Path.Combine(dir, stem + ".old-" + i + ext);
+                if (!File.Exists(t) && !Directory.Exists(t)) return t;
+            }
+            return Path.Combine(dir, stem + ".old-" + Guid.NewGuid().ToString("N") + ext);
         }
 
         /// <summary>Pure rule behind UserDir (testable): exeDir's parent when exeDir is an app folder and a bat sits in the parent.</summary>
@@ -3308,6 +3591,7 @@ namespace TarkovCrosshair
             imported = 0;
             if (legacy == null) return current;
             GlobalSettings r = legacy.Clone(false);
+            r.AppVersion = GlobalSettings.CurrentAppVersion; // X21b: an explicit 导入旧版设置 keeps the imported values (no upgrade on the next start)
             r.Profiles = new List<Profile>();
             if (current != null && current.Profiles != null)
                 foreach (Profile p in current.Profiles) if (p != null) r.Profiles.Add(p.Clone());
@@ -3391,7 +3675,8 @@ namespace TarkovCrosshair
                         foreach (string d2 in Directory.GetDirectories(d))
                         {
                             cand.Add(Path.Combine(d2, "settings.json"));
-                            cand.Add(Path.Combine(d2, DataFolderName, "settings.json")); // v5.0.2 (W19): <pkg>\程序 app\数据 Data
+                            cand.Add(Path.Combine(d2, DataFolderName, "settings.json"));
+                            cand.Add(Path.Combine(d2, LegacyDataFolderName, "settings.json")); // v5.0.2 (W19): <pkg>\程序 app\数据 Data
                         }
                     }
                     catch (Exception) { }
@@ -3535,8 +3820,12 @@ namespace TarkovCrosshair
                     return fresh;
                 }
                 bool newer = g.FileVersion > GlobalSettings.FormatVersion;
-                if (dropped.Count == 0 && g.KeyNotes.Length == 0 && !newer && !oldEncoding && !damagedText) return g;
+                bool clean = dropped.Count == 0 && g.KeyNotes.Length == 0 && !newer && !oldEncoding && !damagedText;
+                // X21b: once, for a file of an older version (saved here only when clean; else Rewrite below saves after its backup)
+                string up = UpgradeOnLoad ? UpgradeTo53(path, g, text, DateTime.Now, clean) : null;
+                if (clean) { message = up; return g; }
                 StringBuilder m = new StringBuilder();
+                if (up != null) m.Append(up);
                 if (dropped.Count > 0) m.Append(DroppedMessage(dropped, null));
                 if (g.KeyNotes.Length > 0) AddLine(m, KeyNotesText(g.KeyNotes));
                 if (newer) AddLine(m, "这个设置文件来自更新的版本，这个版本不认识的设置不会保留。");
@@ -3551,7 +3840,9 @@ namespace TarkovCrosshair
             if (TrySalvage(text, out s, out profiles, out hasRes))
             {
                 if (!hasRes) s.DetectGameResolution(ScreenProbe); // the cut was before 游戏分辨率: use this screen, like a first run
-                StringBuilder m = new StringBuilder("设置文件不完整或有错误（可能没保存完）。能读出的设置都保留了");
+                string up = UpgradeOnLoad ? UpgradeTo53(path, s, text, DateTime.Now, false) : null; // X21b (Rewrite saves)
+                StringBuilder m = new StringBuilder(up == null ? "" : up + "\n");
+                m.Append("设置文件不完整或有错误（可能没保存完）。能读出的设置都保留了");
                 m.Append(profiles > 0 ? "（" + profiles + " 套配置）" : "（配置没能读出来，先用「" + GlobalSettings.DefaultProfileName + "」）");
                 m.Append("，其余的恢复默认值。");
                 if (s.KeyNotes.Length > 0) AddLine(m, KeyNotesText(s.KeyNotes));
@@ -3564,6 +3855,91 @@ namespace TarkovCrosshair
             GlobalSettings def = FreshDefaults();
             message = Rewrite(path, def, "bad", "设置文件无法读取，现在使用默认设置。");
             return def;
+        }
+
+        /// <summary>v5.3 (X21b): the one line shown on the first start after the upgrade (the load message).</summary>
+        public const string UpgradeNotice = "已更新到 v5.3：偏移和速度换成新的推荐值，按键等其他设置保留。旧设置在「设置数据 Settings/用户旧数据」里。";
+
+        /// <summary>
+        /// v5.3 (X21b, Leo 30 Nov 2026): the upgrade of a settings file written by an older version (no AppVersion). Runs once:
+        /// 1. copies settings.json (exact bytes) and the other data files of its folder (filter / net prefs, shade files,
+        ///    backups) into 「用户旧数据 Old settings\&lt;old version&gt;_&lt;yyyyMMdd-HHmm&gt;」 next to it and checks the copy; never deleted;
+        /// 2. every profile gets the position / motion values of 最新推荐 (offsets, 站立, 侧身, 换手, move curves and every speed
+        ///    group, 侧身曲线, 后坐力, 跳跃); its name, 外观, 「存为我的默认」 snapshot and chosen 默认方案 slot stay. The global
+        ///    短按 / 换向 tunables go back to their defaults. Keys, screen, filter, toggles and every other global stay;
+        /// 3. AppVersion = v5.3 and the file is saved.
+        /// Returns UpgradeNotice, or null when nothing was done (current file, or the backup failed: then g is untouched and
+        /// the next start tries again). text = the file's text (only to name the old version). Never throws.
+        /// </summary>
+        public static string UpgradeTo53(string path, GlobalSettings g, string text, DateTime now, bool save)
+        {
+            string dir;
+            return UpgradeTo53(path, g, text, now, save, out dir);
+        }
+
+        /// <summary>X21b: Load runs UpgradeTo53 only while this is true. The app sets it at start (Program); false by default so
+        /// code that only parses / loads a file (tests, tools) sees it unchanged.</summary>
+        public static bool UpgradeOnLoad;
+
+        public static string UpgradeTo53(string path, GlobalSettings g, string text, DateTime now, bool save, out string backupDir)
+        {
+            backupDir = null;
+            if (g == null || !string.IsNullOrEmpty(g.AppVersion)) return null;
+            try
+            {
+                string folder = Path.GetDirectoryName(Path.GetFullPath(path));
+                string label = (text != null && text.IndexOf("\"ReturnOwn\"", StringComparison.Ordinal) >= 0) ? "v5.3-preview" : "v5.2-or-earlier";
+                string root = Path.Combine(folder, OldDataFolderName);
+                string stamp = label + "_" + now.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
+                string dst = Path.Combine(root, stamp);
+                for (int i = 2; (Directory.Exists(dst) || File.Exists(dst)) && i < 1000; i++) dst = Path.Combine(root, stamp + "-" + i);
+                Directory.CreateDirectory(dst);
+                foreach (string f in Directory.GetFiles(folder))
+                {
+                    string name = Path.GetFileName(f);
+                    bool main = string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+                    if (!main && (!IsRuntimeFile(name) || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))) continue;
+                    string t = Path.Combine(dst, name);
+                    File.Copy(f, t, false);
+                    if (!SameBytes(f, t)) throw new IOException("copy differs: " + name);
+                }
+                if (!File.Exists(Path.Combine(dst, Path.GetFileName(path)))) throw new IOException("settings.json not copied");
+                backupDir = dst;
+            }
+            catch (Exception ex)
+            {
+                Program.Log("upgrade 5.3: backup failed, settings left as they are: " + ex.GetType().Name + ": " + ex.Message);
+                return null;
+            }
+            for (int i = 0; i < g.Profiles.Count; i++)
+            {
+                Profile p = g.Profiles[i];
+                if (p == null) continue;
+                Profile n = Profile.CreateLeoDefault(p.Name).CloneValues();
+                n.Name = p.Name;
+                n.SavedDefault = p.SavedDefault == null ? null : p.SavedDefault.CloneValues();
+                n.SavedDefaultAt = p.SavedDefaultAt;
+                n.DefaultsSlotUsed = p.DefaultsSlotUsed;
+                n.CopyAppearanceFrom(p);
+                n.Validate();
+                g.Profiles[i] = n;
+            }
+            GlobalSettings d = new GlobalSettings();
+            g.TapThresholdMs = d.TapThresholdMs; g.ReverseMinMs = d.ReverseMinMs; g.ReturnTimePct = d.ReturnTimePct; g.ReversePauseMs = d.ReversePauseMs;
+            g.WsTapThresholdMs = d.WsTapThresholdMs; g.WsReverseMinMs = d.WsReverseMinMs; g.WsReturnTimePct = d.WsReturnTimePct; g.WsReversePauseMs = d.WsReversePauseMs;
+            g.AppVersion = GlobalSettings.CurrentAppVersion;
+            g.Validate();
+            if (save) Save(g, path);
+            Program.Log("upgrade 5.3: offsets and speeds -> 最新推荐 in " + g.Profiles.Count + " profile(s); old data kept in " + backupDir);
+            return UpgradeNotice;
+        }
+
+        private static bool SameBytes(string a, string b)
+        {
+            byte[] x = File.ReadAllBytes(a), y = File.ReadAllBytes(b);
+            if (x.Length != y.Length) return false;
+            for (int i = 0; i < x.Length; i++) if (x[i] != y[i]) return false;
+            return true;
         }
 
         /// <summary>Keeps an exact copy of 'path', then saves g over it. Returns 'why' plus where the copy is; if no copy could

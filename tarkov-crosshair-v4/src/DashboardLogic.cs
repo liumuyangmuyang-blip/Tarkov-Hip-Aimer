@@ -1453,7 +1453,7 @@ namespace TarkovCrosshair
             Active = traveling;
             Target = target;
             Move = move;
-            double total = curve == null ? 0 : curve.DurationMs;
+            double total = curve == null ? 0 : curve.EffMs; // X21: the curve the engine uses
             if (double.IsNaN(total) || double.IsInfinity(total) || total < 0) total = 0;
             Total = total;
             if (traveling && total > 0)
@@ -1461,7 +1461,7 @@ namespace TarkovCrosshair
                 U = ms / total;
                 if (U < 0) U = 0;
                 if (U > 1) U = 1;
-                C = MotionCurve.Progress(curve.Speeds, U);
+                C = MotionCurve.Progress(curve.EffSpeeds, U);
                 Ms = U * total;
             }
             else { U = 1; C = 1; Ms = total; }

@@ -68,7 +68,7 @@ namespace TarkovCrosshair
             FillCard(fbCards[2], "Bug 反馈", "说清楚做了什么、出了什么问题，最好附上截图。", "附上 crash.log 和版本信息会更好查：",
                 Btn("打开 crash.log 文件夹", delegate { OpenLogFolder(); }),
                 Btn("复制版本信息", delegate { CopyVersionInfo(); }));
-            Tip(fbCards[2].Buttons[0], "打开设置文件夹并选中 crash.log（出过错才会有这个文件）");
+            Tip(fbCards[2].Buttons[0], "打开「" + AppLayout.OtherFolderName + "/" + AppLayout.CrashFolderName + "」文件夹并选中 crash.log（出过错才会有这个文件）");
             Tip(fbCards[2].Buttons[1], "复制版本号、Windows 版本、屏幕分辨率和缩放，粘贴到反馈里");
 
             fbCardGrid = new TableLayoutPanel();
@@ -470,17 +470,17 @@ namespace TarkovCrosshair
             string dir = null;
             try
             {
-                dir = Program.BaseDir;
+                dir = AppLayout.LogDir(); // v5.3 (X23, X24 folder layout): 其他 Other\错误记录 Crash logs
                 string log = Path.Combine(dir, "crash.log");
                 if (File.Exists(log))
                 {
                     Process.Start("explorer.exe", "/select,\"" + log + "\"");
-                    SetStatus("已打开设置文件夹（选中了 crash.log）", false);
+                    SetStatus("已打开错误记录文件夹（选中了 crash.log）", false);
                 }
                 else
                 {
                     Process.Start("explorer.exe", "\"" + dir + "\"");
-                    SetStatus("还没有 crash.log，已打开设置文件夹", false);
+                    SetStatus("还没有 crash.log，已打开错误记录文件夹", false);
                 }
             }
             catch (Exception ex) { SetStatus("打不开文件夹：" + ex.Message + (dir != null ? "（" + dir + "）" : ""), true); }

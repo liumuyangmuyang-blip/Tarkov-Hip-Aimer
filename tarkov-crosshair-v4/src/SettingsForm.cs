@@ -2724,6 +2724,7 @@ namespace TarkovCrosshair
             PageSwitchPlan plan = switchCache.Plan(index, ver, area.Width, area.Height, k);
             // one page-host layout for hide-old + show-new (was one each); the nav bar keeps its own suspend in SetNavExpanded
             if (pageHost != null) pageHost.SuspendLayout();
+            List<Control> heldFit = null;
             try
             {
                 // v5.1.1 (X11, measured on Mono: 'show' 60-260 ms on EVERY switch, Leo's Windows log 0.4-2 s): Visible = true
@@ -2731,8 +2732,9 @@ namespace TarkovCrosshair
                 // one, each re-measuring its subtree. The page was laid out when it was built / last fitted, so those layouts are
                 // held (suspended) while it is shown; the fit below still lays it out when the size or the content changed.
                 List<Control> held = fresh ? null : HoldLayouts(next.Host); // the fit below lays it out when needed
+                bool keep = held != null && plan.Fit && !deferFit && next.Scroller != null && next.Content != null;
                 try { next.Host.Visible = true; }
-                finally { ReleaseLayouts(held); }
+                finally { if (keep) heldFit = held; else ReleaseLayouts(held); }
                 next.Host.BringToFront();
                 if (current >= 0)
                 {
@@ -2756,8 +2758,20 @@ namespace TarkovCrosshair
                     tm.Step("offsets");
                 }
             }
+            catch { ReleaseLayouts(heldFit); heldFit = null; throw; } // never leave the page held when the switch fails
             finally { if (pageHost != null) pageHost.ResumeLayout(true); }
             tm.Step("layout");
+            if (heldFit != null)
+            {
+                // v5.3 (X23, Mono 2160x1440 @200 %: 滤镜 first show 413 -> 151 ms, 反馈 124 -> 81): the page host has laid the page out at its real size; the fit runs while every container of the
+                // page is still held, so the layouts that becoming visible queued, the wrap widths and the card widths are
+                // done in ONE pass on release (was three: release after phase a, after phase b, and the final PerformLayout)
+                try { FitWrapping(); next.Content.PerformLayout(); next.Scroller.PerformLayout(); } catch (Exception) { }
+                finally { ReleaseLayouts(heldFit, true); }
+                switchCache.MarkFit(index, ver, area.Width, area.Height, k);
+                plan.Fit = false;
+                tm.Step("fit");
+            }
             if (plan.Fit && deferFit && next.Scroller != null && next.Content != null)
             {
                 warmFit = index; warmFitPhase = 0; warmFitVer = ver; warmFitChanged = false; // X15: WarmFitStep does it
@@ -3405,10 +3419,14 @@ namespace TarkovCrosshair
                 restoreMenu = new ContextMenuStrip();
                 restoreSaved = new ToolStripMenuItem();
                 restoreSaved.Click += delegate { RestoreSaved(); };
-                ToolStripMenuItem builtIn = new ToolStripMenuItem("恢复到 Leo 推荐");
+                // v5.3 (X19): two built-in slots, 「最新推荐」 (this build) and 「v5.2 推荐」 (frozen)
+                ToolStripMenuItem builtIn = new ToolStripMenuItem("恢复到最新推荐");
                 builtIn.Click += delegate { RestoreBuiltIn(); };
+                ToolStripMenuItem builtIn52 = new ToolStripMenuItem("恢复到 v5.2 推荐");
+                builtIn52.Click += delegate { RestoreSlotUi(GlobalSettings.SlotV52); };
                 restoreMenu.Items.Add(restoreSaved);
                 restoreMenu.Items.Add(builtIn);
+                restoreMenu.Items.Add(builtIn52);
                 StyleMenu(restoreMenu);
             }
             bool has = cur.SavedDefault != null;
@@ -3419,34 +3437,37 @@ namespace TarkovCrosshair
 
         private void RestoreSaved()
         {
-            Profile cur = Cur;
-            if (cur.SavedDefault == null) return;
-            if (!Ask("把配置“" + cur.Name + "”的数值恢复成你存的默认（" + cur.SavedDefaultAt + "）？名字、按键和全局设置不变。")) return;
-            G.RestoreSaved(cur);
-            RefreshAll();
-            app.Changed();
-            SetStatus("已恢复到你存的：" + cur.Name, false);
+            RestoreSlotUi(GlobalSettings.SlotMine);
         }
 
-        /// <summary>Values = Profile.CreateLeoDefault; the name, the 「存为我的默认」 snapshot and 外观 (Style / Boost / 换手颜色) are kept, globals untouched.</summary>
+        /// <summary>「恢复到最新推荐」: values = Profile.CreateLeoDefault; the name, the 「存为我的默认」 snapshot and 外观 (Style / Boost /
+        /// 换手颜色) are kept, globals untouched (GlobalSettings.RestoreSlot).</summary>
         private void RestoreBuiltIn()
         {
+            RestoreSlotUi(GlobalSettings.SlotLatest);
+        }
+
+        /// <summary>v5.3 (X19): one of the three default slots (「v5.2 推荐」 / 「最新推荐」 / 「我的默认」), asked once. Used by the
+        /// 「恢复 ▾」 menu and the row of buttons on the 移动 page.</summary>
+        private void RestoreSlotUi(int slot)
+        {
             Profile cur = Cur;
-            if (!Ask("把配置“" + cur.Name + "”的数值恢复成 Leo 推荐的数值？名字、按键、外观和全局设置不变。")) return;
-            int idx = G.Profiles.IndexOf(cur);
-            Profile n = Profile.CreateLeoDefault(cur.Name).CloneValues();
-            n.Name = cur.Name;
-            n.SavedDefault = cur.SavedDefault == null ? null : cur.SavedDefault.CloneValues();
-            n.SavedDefaultAt = cur.SavedDefaultAt;
-            // 外观 is the player's own choice: every 外观 value (look, 强化准星, 换手颜色, Style) stays as it is
-            // (v5.0.2, W18: v5.0.1 copied only Style / Boost / 换手颜色, so the v3 look fields were replaced by Leo's)
-            n.CopyAppearanceFrom(cur);
-            n.Validate();
-            if (idx >= 0) G.Profiles[idx] = n;
-            G.ActiveProfile = n.Name;
+            string what;
+            if (slot == GlobalSettings.SlotMine)
+            {
+                if (cur.SavedDefault == null) { Say("这套配置还没存过「我的默认」。先点顶部「存为我的默认」。"); return; }
+                if (!Ask("把配置“" + cur.Name + "”的数值恢复成你存的默认（" + cur.SavedDefaultAt + "）？名字、按键和全局设置不变。")) return;
+                what = "你存的";
+            }
+            else
+            {
+                what = slot == GlobalSettings.SlotV52 ? "v5.2 推荐" : "最新推荐";
+                if (!Ask("把配置“" + cur.Name + "”的数值恢复成「" + what + "」？名字、按键、外观和全局设置不变。")) return;
+            }
+            G.RestoreSlot(cur, slot);
             RefreshAll();
             app.Changed();
-            SetStatus("已恢复到 Leo 推荐：" + cur.Name, false);
+            SetStatus("已恢复到" + what + "：" + cur.Name, false);
         }
 
         // ---------------- pages ----------------

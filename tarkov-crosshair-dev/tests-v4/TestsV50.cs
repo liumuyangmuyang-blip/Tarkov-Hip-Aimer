@@ -15,10 +15,10 @@ namespace TarkovCrosshair.Tests
             Profile want = V50Expected();
             // V50-1 fresh default profile values == the file's 「Leo默认 (旧)」 values (all fields, name aside)
             {
-                Profile got = Profile.CreateLeoDefault("Leo默认 (旧)");
+                Profile got = Profile.CreateLeoDefaultV52("Leo默认 (旧)"); /* X21 (Leo 30 Nov 2026): the built-in default changed; this pins the v5.2 one (v5.2 slot) */
                 List<string> d = new List<string>(); int n = 0;
                 DeepEq(got, want, "$", d, ref n);
-                Profile fresh = GlobalSettings.CreateDefault().Active;
+                Profile fresh = Profile.CreateLeoDefaultV52(GlobalSettings.DefaultProfileName); /* X21 (Leo 30 Nov 2026): the built-in default changed; this pins the v5.2 one (v5.2 slot) */
                 List<string> d2 = new List<string>(); int n2 = 0;
                 Profile f2 = fresh.CloneValues(); f2.Name = want.Name;
                 DeepEq(f2, want, "$", d2, ref n2);
@@ -30,7 +30,7 @@ namespace TarkovCrosshair.Tests
             {
                 string file = File.ReadAllText(Fixture("leo-v50-1118-settings.v50")).TrimStart('\uFEFF').Replace("\r\n", "\n");
                 // v5.1.1 (X5, Leo 21 Nov 2026): Leo's file except 「Leo默认 (旧)」's 上抬 / 站立 / Dirs / HandCustom (his 21 Nov values)
-                System.Text.Json.Nodes.JsonNode jt = System.Text.Json.Nodes.JsonNode.Parse(LeoDefaultJson.Text), jf = System.Text.Json.Nodes.JsonNode.Parse(file);
+                System.Text.Json.Nodes.JsonNode jt = System.Text.Json.Nodes.JsonNode.Parse(LeoDefaultV52Json.Text), jf = System.Text.Json.Nodes.JsonNode.Parse(file);
                 // Leo 21 Nov 2026 tuned default (X18): the whole 「Leo默认 (旧)」 profile is his tuned one (checked by V50-1 / X18-1)
                 // and Autostart is off; the rest of the text is still his 18 Nov file
                 foreach (System.Text.Json.Nodes.JsonNode j in new System.Text.Json.Nodes.JsonNode[] { jt, jf })
@@ -39,8 +39,8 @@ namespace TarkovCrosshair.Tests
                     System.Text.Json.Nodes.JsonArray arr = j["Profiles"].AsArray();
                     for (int k = arr.Count - 1; k >= 0; k--) if ((string)arr[k]["Name"] == "Leo默认 (旧)") arr.RemoveAt(k);
                 }
-                bool same = System.Text.Json.Nodes.JsonNode.DeepEquals(jt, jf) && LeoDefaultJson.Text != file;
-                Profile a = Profile.CreateLeoDefault("a"), b = Profile.CreateLeoDefault("b");
+                bool same = System.Text.Json.Nodes.JsonNode.DeepEquals(jt, jf) && LeoDefaultV52Json.Text != file;
+                Profile a = Profile.CreateLeoDefaultV52("a"), b = Profile.CreateLeoDefaultV52("b"); /* X21 (Leo 30 Nov 2026): the built-in default changed; this pins the v5.2 one (v5.2 slot) */
                 a.Dirs[2].OffX = 1; a.Boost.Diameter = 99; a.Jump.TotalMs = 1234;
                 bool indep = b.Dirs[2].OffX == 70.92 /* Leo 21 Nov 2026 tuned default: from the 站立 point 26.28 */ && b.Boost.Diameter == 15 && b.Jump.TotalMs == 800;
                 Profile legacy = Profile.CreateLeoDefaultLegacy("l");
@@ -64,7 +64,7 @@ namespace TarkovCrosshair.Tests
                     && sf.Contains("先在「分辨率 · 常规」页设好和游戏里一样的 3 项：游戏分辨率、画面比例、FOV（建议 75）。然后进游戏实测，觉得有偏差再细调各项偏移。");
                 bool rd = readme == readme2 && readme.Contains("第一次用，先做这 3 步：") && readme.IndexOf("第一次用，先做这 3 步") < readme.IndexOf("【这是什么】")
                     && guide.Contains("第一次用，先做这 3 步：") && readme.Contains("v5.0") && !readme.Contains("v4.3.1");
-                bool ver = File.ReadAllText(Path.Combine(UiSrcDir(), "Program.cs")).Contains("public const string Version = \"v5.2\";"); // v5.1 (W25)
+                bool ver = File.ReadAllText(Path.Combine(UiSrcDir(), "Program.cs")).Contains("public const string Version = \"v5.3\";"); // v5.1 (W25)
                 Check("V50-3 first-run guidance dialog after the welcome (button 去「常规」页), README × 2 + 指南 start with the 3 steps, Version v5.0",
                     dlg && rd && ver, "dialog=" + dlg + " readme=" + rd + " version=" + ver);
             }

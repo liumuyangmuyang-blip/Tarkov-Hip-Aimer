@@ -2,7 +2,8 @@
 //   CrashStore.Save   called by Program.ReportCrash: writes crash-pending.txt (scrubbed, capped). Never throws, no network.
 //   NetHub            on the next start asks with CrashPrompt: 打开邮箱（附上日志） / 不发送 / 以后都不问 (Esc = 不发送).
 // v5.1 R3 (Leo): nothing is uploaded. 打开邮箱 scrubs crash.log, opens the user's mail program (to Leo, subject
-// 「Tarkov Hip Aimer 崩溃记录 v5.1」) and the 数据 Data folder with crash.log selected; the user attaches it by hand.
+// 「Tarkov Hip Aimer 崩溃记录 v5.1」) and the folder with crash.log selected; the user attaches it by hand.
+// v5.3 (X24): that folder is 其他 Other\错误记录 Crash logs (AppLayout.LogDir; NetHub.OpenCrashMail opens it).
 // With 「程序出错后，问我…」 off (NetCrashAsk=false) the pending file is just deleted.
 using System;
 using System.Drawing;

@@ -45,17 +45,22 @@ namespace TarkovCrosshair
 
         public UpdateService Updates { get { return updates; } }
         public UsageHeartbeat Heartbeat { get { return heartbeat; } }
+        /// <summary>v5.3 (X19b): the anonymous settings snapshot for the first heartbeat of a session (set by the app).</summary>
+        public Func<string> ConfigSource;
         public bool OnlineEnabled { get { return UsageConfig.IsValidWorkerUrl(workerUrl); } }
 
         /// <summary>True when the 统计 question still has to be asked (worker set, never answered).</summary>
         public bool NeedsStatsQuestion { get { return NetRules.NeedsStatsQuestion(settings, workerUrl); } }
+
+        /// <summary>v5.3 (X24): crash.log and crash-pending.txt live in 其他 Other\错误记录 Crash logs (AppLayout.LogDir).</summary>
+        private static string CrashDir { get { return AppLayout.LogDir(); } }
 
         public void Start()
         {
             updates.Start();
             SyncHeartbeat();
             // pending crash from the last run: ask a little after start, never during the first frames
-            if (ui != null && CrashStore.Load(userDir) != null)
+            if (ui != null && CrashStore.Load(CrashDir) != null)
             {
                 crashTimer = new System.Windows.Forms.Timer();
                 crashTimer.Interval = 8000;
@@ -101,6 +106,7 @@ namespace TarkovCrosshair
             if (want && heartbeat == null)
             {
                 heartbeat = new UsageHeartbeat(http, updates.Prefs, workerUrl, version);
+                heartbeat.ConfigSource = delegate { Func<string> f = ConfigSource; return f == null ? null : f(); }; // X19b
                 heartbeat.Start();
                 log("net: heartbeat on");
             }
@@ -116,9 +122,9 @@ namespace TarkovCrosshair
         /// otherwise just delete it. Safe to call from any thread, any number of times.</summary>
         public void CheckPendingCrash()
         {
-            string text = CrashStore.Load(userDir);
+            string text = CrashStore.Load(CrashDir);
             if (text == null) return;
-            if (!NetRules.MayAskCrash(settings)) { CrashStore.Delete(userDir); return; }
+            if (!NetRules.MayAskCrash(settings)) { CrashStore.Delete(CrashDir); return; }
             if (Interlocked.CompareExchange(ref crashAsking, 1, 0) != 0) return;
             MethodInvoker ask = delegate
             {
@@ -138,7 +144,7 @@ namespace TarkovCrosshair
         /// crash.log, opens a mail to Leo and the folder with crash.log selected. Nothing is uploaded. UI thread.</summary>
         internal void ApplyCrashChoice(CrashChoice c, string text)
         {
-            CrashStore.Delete(userDir);
+            CrashStore.Delete(CrashDir);
             log("net: crash log " + c);
             if (c == CrashChoice.NeverAsk) { settings.CrashAsk = false; settings.Save(); }
             if (c == CrashChoice.OpenMail) OpenCrashMail();
@@ -150,14 +156,14 @@ namespace TarkovCrosshair
             try { Program.FlushLog(500); } catch (Exception) { }
             string user = "", machine = "";
             try { user = Environment.UserName; machine = Environment.MachineName; } catch (Exception) { }
-            string logPath = CrashStore.ScrubLogFile(userDir, user, machine);
+            string logPath = CrashStore.ScrubLogFile(CrashDir, user, machine);
             FeedbackEnv env;
             try { env = FeedbackEnvProbe.Collect(); } catch (Exception) { env = new FeedbackEnv(); env.AppVersion = version; }
             bool mail = NetMail.Open(NetMail.CrashLink(env));
             try
             {
                 if (logPath != null) Process.Start("explorer.exe", "/select,\"" + logPath + "\"");
-                else Process.Start("explorer.exe", "\"" + userDir + "\"");
+                else Process.Start("explorer.exe", "\"" + CrashDir + "\"");
             }
             catch (Exception ex) { log("net: open folder: " + ex.GetType().Name); }
             string msg = mail

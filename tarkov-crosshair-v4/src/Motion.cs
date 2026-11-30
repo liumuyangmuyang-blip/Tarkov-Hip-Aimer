@@ -151,6 +151,16 @@ namespace TarkovCrosshair
         // X14 (Leo 21 Nov 2026) 站立侧身: 0 = no move key (standing lean), 1 = a move key held (normal lean). Runs linearly
         // over the longer move 总时长 and is shaped by smoothstep, so it reaches exactly 0 / 1 and nothing jumps.
         private double standLeanU;
+        private readonly LeanCurve leanCurve = new LeanCurve(); // X22 侧头加速曲线 (used only while p.LeanCurveOn)
+        // X25 (Leo 30 Nov 2026) 「侧头短按和换向」: the movement 短按 / 换向 rule on top of the normal lean step (p.LeanTapRevOn)
+        private readonly LeanTapRev leanTapRev = new LeanTapRev();
+        private Func<double, double, double, double> leanBase;
+        private Profile leanProf;
+        // X25 「短按和换向」 off (p.TapRevOn false) = plain movement: a press that is let go (or made smaller) while still on its
+        // way out keeps going to its target first (latchOn / latchT), a reversal is one leg straight to the other side.
+        private readonly bool[] latchOn = new bool[2];
+        private readonly double[] latchT = new double[2];
+        private bool plainMove;
         private InputState prev;
         private bool prevPreview;
         private PreviewMode prevPm;
@@ -218,6 +228,68 @@ namespace TarkovCrosshair
         // the out leg that follows a running to-zero leg. With the stand point on, W and S can be stored on the SAME side of
         // the stand point (Leo默认: W 10.8, S 39.6), so a reversal is decided by the keys, not only by the sign of the offset.
         private readonly int[] sideSign = new int[2], pendSign = new int[2];
+        // ---- v5.3 (X19, Leo 30 Nov 2026): per-axis tunables from the profile's curves (CurveAD / CurveWS). Every default is
+        // the v5.2 behaviour bit for bit: a multiplier of exactly 1, an added 0, or a branch that is skipped. ----
+        private readonly bool[] retOwn = new bool[2];          // 回正曲线 on
+        private readonly double[][] retSpeeds = new double[2][];
+        private readonly double[] retMs = new double[2];       // 回正时间 (full offset -> rest), ms
+        private readonly double[] tapBackMul = { 1.0, 1.0 };   // 短按回去时间 % / 100
+        private readonly double[] altMax = { AltReturnMaxSpeed, AltReturnMaxSpeed }; // 回去最快倍数
+        private readonly double[] altDamp = { 1.0, 1.0 };      // 来回快按幅度 % / 100
+        private readonly double[] altWin = { 300, 300 };       // 来回快按判定时间 ms
+        private readonly double[] revBackMul = new double[4], revPause = new double[4], revOutMul = new double[4]; // [a*2 + (held ? 1 : 0)]
+        private readonly double[] legOutMul = { 1.0, 1.0 };    // out leg of the running reversal: × 总时长
+        private readonly bool[] legRet = new bool[2];          // the running way back uses the 回正曲线
+        private readonly bool[] legAlt = new bool[2];          // the running out leg is a 来回快按 press (damped)
+        private readonly bool[] pendAlt = new bool[2];         // the out leg after the running to-zero leg will be one
+        private readonly double[] sinceBackMs = { 1e9, 1e9 };  // ms since a way back / reversal last started on this axis
+        // X21 (Leo 30 Nov 2026): the move curve the engine uses this frame (MoveCurve.EffMs / EffSpeeds: the built-in v5.2 curve
+        // while 移动曲线 启用 is off)
+        private readonly double[] moveMs = new double[2];
+        private readonly double[][] moveSp = new double[2][];
+
+        /// <summary>X19: this frame's per-axis tunables from the profile's two curves (same clamps as MoveCurve.Validate).</summary>
+        private void ReadCurveTuning(Profile p)
+        {
+            for (int a = 0; a < 2; a++)
+            {
+                MoveCurve c = p == null ? null : (a == 0 ? p.CurveAD : p.CurveWS);
+                if (c == null)
+                {
+                    moveMs[a] = 0; moveSp[a] = null;
+                    retOwn[a] = false; retSpeeds[a] = null; retMs[a] = 0; tapBackMul[a] = 1.0; altMax[a] = AltReturnMaxSpeed; altDamp[a] = 1.0; altWin[a] = 300;
+                    for (int h = 0; h < 2; h++) { revBackMul[a * 2 + h] = 1.0; revPause[a * 2 + h] = 0; revOutMul[a * 2 + h] = 1.0; }
+                    continue;
+                }
+                moveMs[a] = c.EffMs; moveSp[a] = c.EffSpeeds; // X21
+                retOwn[a] = c.ReturnOwn && c.ReturnSpeeds != null;
+                retSpeeds[a] = c.ReturnSpeeds;
+                retMs[a] = Tune(c.ReturnMs, 0, MotionCurve.MaxDurationMs, moveMs[a]);
+                if (!c.AltOn)
+                {
+                    // X21: 「短按和来回快按」 off = the built-in values (v5.2), whatever is stored
+                    tapBackMul[a] = 1.0; altMax[a] = AltReturnMaxSpeed; altDamp[a] = 1.0; altWin[a] = MoveCurve.DefaultAltWindowMs;
+                    revBackMul[a * 2] = 1.0; revPause[a * 2] = 0; revOutMul[a * 2] = 1.0;
+                }
+                else
+                {
+                tapBackMul[a] = Tune(c.TapBackPct, MoveCurve.PctMin, MoveCurve.PctMax, 100) / 100.0;
+                altMax[a] = Tune(c.AltMaxSpeed, MoveCurve.AltMaxSpeedMin, MoveCurve.AltMaxSpeedMax, AltReturnMaxSpeed);
+                altDamp[a] = Tune(c.AltDampPct, MoveCurve.AltDampPctMin, MoveCurve.AltDampPctMax, 100) / 100.0;
+                altWin[a] = Tune(c.AltWindowMs, MoveCurve.AltWindowMsMin, MoveCurve.AltWindowMsMax, MoveCurve.DefaultAltWindowMs);
+                revBackMul[a * 2] = Tune(c.RevTapBackPct, MoveCurve.PctMin, MoveCurve.PctMax, 100) / 100.0;
+                revPause[a * 2] = Tune(c.RevTapPauseMs, 0, MoveCurve.ExtraPauseMsMax, 0);
+                revOutMul[a * 2] = Tune(c.RevTapOutPct, MoveCurve.PctMin, MoveCurve.PctMax, 100) / 100.0;
+                }
+                if (!c.RevOn) { revBackMul[a * 2 + 1] = 1.0; revPause[a * 2 + 1] = 0; revOutMul[a * 2 + 1] = 1.0; } // X21: 「长按后换向」 off
+                else
+                {
+                revBackMul[a * 2 + 1] = Tune(c.RevHoldBackPct, MoveCurve.PctMin, MoveCurve.PctMax, 100) / 100.0;
+                revPause[a * 2 + 1] = Tune(c.RevHoldPauseMs, 0, MoveCurve.ExtraPauseMsMax, 0);
+                revOutMul[a * 2 + 1] = Tune(c.RevHoldOutPct, MoveCurve.PctMin, MoveCurve.PctMax, 100) / 100.0;
+                }
+            }
+        }
 
         private static double Tune(double v, double lo, double hi, double def)
         {
@@ -245,7 +317,15 @@ namespace TarkovCrosshair
         private bool prevKeysLive = true; // v4.0: last frame's FocusGate.KeysLive (focus regain = not a key press)
         public bool OwnForeground;
 
-        public MotionEngine() { Reset(); }
+        public MotionEngine() { leanBase = LeanBaseStep; Reset(); }
+
+        /// <summary>X25: the normal lean step (the X22 lean curve or the old ease), exactly the lines Update uses with the switch off.</summary>
+        private double LeanBaseStep(double sdt, double l, double tgt)
+        {
+            Profile q = leanProf;
+            if (q.LeanCurveOn) return leanCurve.Step(sdt * 1000.0, l, tgt, q.LeanCurveMs, q.LeanCurveSpeeds);
+            return l + (tgt - l) * Ease(sdt, q.LeanMs);
+        }
 
         /// <summary>Back to the initial state (the "重播" button).</summary>
         public void Reset()
@@ -269,7 +349,8 @@ namespace TarkovCrosshair
             liveBoost = false; prevBoostKey = false; boostShown = false;
             grenadeHidden = false; prevGrenadeKey = false; prevAmmoOn = false;
             Ammo.Reset();
-            for (int a = 0; a < 2; a++) { legDur[a] = 0; legU0[a] = 0; legToZero[a] = false; refMag[a] = 0; pressMs[a] = 0; outward[a] = false; legC[a] = 1; liveTarget[a] = 0; legPause[a] = 0; legDown[a] = false; legUa[a] = 0; legUb[a] = 0; holdMs[a] = 0; lastOut[a] = false; sideSign[a] = 0; pendSign[a] = 0; }
+            for (int a = 0; a < 2; a++) { legDur[a] = 0; legU0[a] = 0; legToZero[a] = false; refMag[a] = 0; pressMs[a] = 0; outward[a] = false; legC[a] = 1; liveTarget[a] = 0; legPause[a] = 0; legDown[a] = false; legUa[a] = 0; legUb[a] = 0; holdMs[a] = 0; lastOut[a] = false; sideSign[a] = 0; pendSign[a] = 0; legOutMul[a] = 1.0; legRet[a] = false; legAlt[a] = false; pendAlt[a] = false; sinceBackMs[a] = 1e9; latchOn[a] = false; latchT[a] = 0; }
+            leanTapRev.Reset(); // X25
             LastTap = false; TapCount = 0; MoveLevel = 0; Firing = false;
             prevKeysLive = true;
             Alpha = 0;
@@ -574,6 +655,7 @@ namespace TarkovCrosshair
         /// </summary>
         private void StartLeg(int a, double oldT, double newT, double T, double[] speeds, int sNew)
         {
+            if (plainMove) { StartPlainLeg(a, oldT, newT, T, speeds, sNew); return; } // X25 「短按和换向」 off
             double x = pos[a];
             double ax = Math.Abs(x), an = Math.Abs(newT);
             // X12: the opposite key of this axis while the position is still on the other key's ramp = a reversal (to rest,
@@ -589,21 +671,34 @@ namespace TarkovCrosshair
             double capMs = lastOut[a] ? holdMs[a] : double.PositiveInfinity;
             // a real hold (reached its target and held at least 总时长) keeps the v5.1 way back (slow start, time it took)
             bool held = lastOut[a] && !moving[a] && x != 0 && T > 0 && holdMs[a] >= T;
+            if (held) capMs = double.PositiveInfinity; // X19: never binds after a real hold (v5.2: cap >= full there), so 回正时间 is not cut
             travelMs[a] = 0; moving[a] = true; from[a] = x;
             legPause[a] = 0; legDown[a] = false; legUa[a] = 0; legUb[a] = 0;
+            legOutMul[a] = 1.0; legRet[a] = false; legAlt[a] = false; // X19
             if (!(T > 0)) { legDur[a] = 0; legU0[a] = 0; legToZero[a] = false; outward[a] = false; refMag[a] = an; lastOut[a] = an > ax; holdMs[a] = 0; sideSign[a] = an > 0 ? sNew : 0; return; }
             double F = Math.Max(refMag[a], ax);
             bool cross = (x > 0 && newT < 0) || (x < 0 && newT > 0) || keyRev;
+            // X19: after a real hold with 回正曲线 on, the way back runs over 回正时间 instead of 总时长
+            double Tb = held && retOwn[a] ? retMs[a] : T;
             if (cross)
             {
                 legToZero[a] = true; legU0[a] = 0; outward[a] = false; lastOut[a] = false; pendSign[a] = sNew;
                 double ux = F > 0 ? MotionCurve.ProgressInverse(speeds, ax / F) : 0;
-                double d1 = BackMs(a, returnScale[a] * T * ux, capMs);
+                double d1 = BackMs(a, returnScale[a] * Tb * ux, capMs);
+                // X19 「短按后换向」/「长按后换向」: 减速回去时间 %, 中间多停, 加速出去时间 % (defaults ×1 / +0 / ×1 = v5.2)
+                int rk = a * 2 + (held ? 1 : 0);
+                if (revBackMul[rk] != 1.0) d1 *= revBackMul[rk];
+                legOutMul[a] = revOutMul[rk];
+                double Tout = legOutMul[a] != 1.0 ? T * legOutMul[a] : T;
                 legDown[a] = !held; legUa[a] = ux; legUb[a] = 0;
+                legRet[a] = held && retOwn[a];
+                pendAlt[a] = !held;
                 legPause[a] = reversePauseMs[a];
-                if (d1 + legPause[a] + T < reverseMinMs[a]) d1 = reverseMinMs[a] - legPause[a] - T;
+                if (revPause[rk] != 0) legPause[a] += revPause[rk];
+                if (d1 + legPause[a] + Tout < reverseMinMs[a]) d1 = reverseMinMs[a] - legPause[a] - Tout;
                 legDur[a] = d1;
                 refMag[a] = F;
+                sinceBackMs[a] = 0;
             }
             else if (an >= ax)
             {
@@ -613,14 +708,71 @@ namespace TarkovCrosshair
                 refMag[a] = an; outward[a] = an > 0; pressMs[a] = 0;
                 lastOut[a] = an > 0; holdMs[a] = 0;
                 sideSign[a] = an > 0 ? sNew : 0;
+                legAlt[a] = an > 0 && sinceBackMs[a] < altWin[a]; // X19: a press right after a way back = 来回快按
             }
             else
             {
                 legToZero[a] = false; legU0[a] = 0; outward[a] = false; lastOut[a] = false;
                 double ux = F > 0 ? MotionCurve.ProgressInverse(speeds, ax / F) : 0, un = F > 0 ? MotionCurve.ProgressInverse(speeds, an / F) : 0;
-                legDur[a] = F > 0 ? BackMs(a, returnScale[a] * T * (ux - un), capMs) : 0;
+                legDur[a] = F > 0 ? BackMs(a, returnScale[a] * Tb * (ux - un), capMs) : 0;
+                if (!held && tapBackMul[a] != 1.0) legDur[a] *= tapBackMul[a]; // X19 短按回去时间 %
                 legDown[a] = !held; legUa[a] = ux; legUb[a] = un;
+                legRet[a] = held && retOwn[a];
                 refMag[a] = F;
+                sinceBackMs[a] = 0;
+            }
+        }
+
+        /// <summary>X25 (Leo 30 Nov 2026) 「短按和换向」 off = plain movement, no 短按 / 换向 rules (短按阈值, 换向最短时间, 回程时间, 换向停顿 and
+        /// the 「短按和来回快按」「长按后换向」 groups do nothing):
+        /// - a press let go (or made smaller on the same side) while it is still on its way out keeps going to its target first
+        ///   (a short tap travels like a hold), then goes back like after a hold;
+        /// - out (same side, bigger): up the ramp from where it is, as always;
+        /// - back (smaller / let go after it arrived): the move curve (or the 回正曲线) over 总时长 (回正时间) × the part of the ramp to undo;
+        /// - other side (A↔D, W↔S): one leg straight from where it is to the new target over 总时长, no stop at 0.</summary>
+        private void StartPlainLeg(int a, double oldT, double newT, double T, double[] speeds, int sNew)
+        {
+            double x = pos[a];
+            double ax = Math.Abs(x), an = Math.Abs(newT);
+            bool keyRev = sNew != 0 && sideSign[a] == -sNew && x != 0 && an > 0;
+            bool cross = (x > 0 && newT < 0) || (x < 0 && newT > 0) || keyRev;
+            if (latchOn[a])
+            {
+                if (newT == latchT[a]) { latchOn[a] = false; return; } // pressed again: the running leg already goes there
+                if (!cross && an < Math.Abs(latchT[a])) return;       // still smaller: keep going out first
+                latchOn[a] = false;
+            }
+            else if (moving[a] && outward[a] && !legToZero[a] && !cross && an < Math.Abs(oldT))
+            {
+                latchOn[a] = true; latchT[a] = oldT; // let go while on the way out: finish the way out first
+                return;
+            }
+            travelMs[a] = 0; moving[a] = true; from[a] = x;
+            legPause[a] = 0; legDown[a] = false; legUa[a] = 0; legUb[a] = 0; legToZero[a] = false;
+            legOutMul[a] = 1.0; legRet[a] = false; legAlt[a] = false; pendAlt[a] = false;
+            holdMs[a] = 0; lastOut[a] = false; sinceBackMs[a] = 1e9;
+            if (!(T > 0)) { legDur[a] = 0; legU0[a] = 0; outward[a] = false; refMag[a] = an; sideSign[a] = an > 0 ? sNew : 0; return; }
+            if (cross)
+            {
+                legU0[a] = 0; legDur[a] = T; // straight to the other side, the full curve
+                refMag[a] = an; outward[a] = an > 0; pressMs[a] = 0; sideSign[a] = an > 0 ? sNew : 0;
+            }
+            else if (an >= ax)
+            {
+                legU0[a] = an > 0 ? MotionCurve.ProgressInverse(speeds, ax / an) : 0;
+                legDur[a] = T * (1 - legU0[a]);
+                refMag[a] = an; outward[a] = an > 0; pressMs[a] = 0; sideSign[a] = an > 0 ? sNew : 0;
+            }
+            else
+            {
+                // back like after a hold (v5.1 way back, 回正曲线 when on), no 回程时间
+                double F = Math.Max(refMag[a], ax);
+                double ux = F > 0 ? MotionCurve.ProgressInverse(speeds, ax / F) : 0, un = F > 0 ? MotionCurve.ProgressInverse(speeds, an / F) : 0;
+                double Tb = retOwn[a] ? retMs[a] : T;
+                legU0[a] = 0; legDur[a] = Tb * (ux - un);
+                legRet[a] = retOwn[a];
+                refMag[a] = F; outward[a] = false;
+                if (an == 0) sideSign[a] = 0;
             }
         }
 
@@ -631,7 +783,7 @@ namespace TarkovCrosshair
         {
             double cap = returnScale[a] * heldMs;
             if (!(cap < full)) return full;
-            return Math.Max(cap, full / AltReturnMaxSpeed);
+            return Math.Max(cap, full / altMax[a]); // X19: 回去最快倍数 (default AltReturnMaxSpeed)
         }
 
         /// <summary>One frame of the current leg (travelMs already advanced). target = the live axis target.</summary>
@@ -649,7 +801,7 @@ namespace TarkovCrosshair
                         double pu = MotionCurve.Progress(speeds, legUa[a] * (1 - travelMs[a] / d1));
                         legC[a] = pa > 0 ? 1 - pu / pa : 1;
                     }
-                    else legC[a] = MotionCurve.Progress(speeds, travelMs[a] / d1); // after a real hold: as v5.1
+                    else legC[a] = MotionCurve.Progress(legRet[a] ? retSpeeds[a] : speeds, travelMs[a] / d1); // after a real hold: as v5.1 (X19: or the 回正曲线)
                     pos[a] = from[a] * (1 - legC[a]);
                     return;
                 }
@@ -659,7 +811,8 @@ namespace TarkovCrosshair
                 // back at 0: out the other way from rest with the full curve (the left-over time of this frame counts)
                 double over = tz - legPause[a];
                 legPause[a] = 0;
-                legToZero[a] = false; from[a] = 0; legU0[a] = 0; legDur[a] = T > 0 ? T : 0; legDown[a] = false;
+                legToZero[a] = false; from[a] = 0; legU0[a] = 0; legDur[a] = T > 0 ? (legOutMul[a] != 1.0 ? T * legOutMul[a] : T) : 0; legDown[a] = false;
+                legRet[a] = false; legAlt[a] = target != 0 && pendAlt[a] && altWin[a] > 0; pendAlt[a] = false; // X19
                 refMag[a] = Math.Abs(target); outward[a] = target != 0; pressMs[a] = over; travelMs[a] = over;
                 lastOut[a] = target != 0; holdMs[a] = over;
                 sideSign[a] = target != 0 ? pendSign[a] : 0;
@@ -679,6 +832,7 @@ namespace TarkovCrosshair
                 double pu = MotionCurve.Progress(speeds, legUa[a] + (legUb[a] - legUa[a]) * (travelMs[a] / dur));
                 legC[a] = pa > pb ? (pa - pu) / (pa - pb) : 1;
             }
+            else if (legRet[a]) legC[a] = MotionCurve.Progress(retSpeeds[a], travelMs[a] / dur); // X19: 回正曲线 (legU0 = 0 here)
             else legC[a] = MotionCurve.ProgressFrom(speeds, legU0[a], travelMs[a] / dur);
             pos[a] = from[a] + (target - from[a]) * legC[a];
         }
@@ -689,6 +843,7 @@ namespace TarkovCrosshair
             if (pm != prevPm) { previewMs = 0; prevPm = pm; jumpOn = false; jumpT = 0; }
             // v3.0: while 只在塔科夫前台时显示 is on and the game is not in front, no live key counts as pressed.
             ReadTuning(g); // R4: 短按 / 换向 tunables from the settings
+            ReadCurveTuning(p); // X19: per-axis 回正曲线 / 来回快按 / 换向 tunables from the profile's curves
             bool keysLive = FocusGate.KeysLive(g.OnlyWhenGameFocused, GameFocused);
             if (!keysLive) input = new InputState();
             // v4.0: keys already held when the game comes back to front are NOT a new press (like PR #2's preview->实时 rule):
@@ -803,6 +958,7 @@ namespace TarkovCrosshair
             int rawF = (input.Fwd ? 1 : 0) - (input.Back ? 1 : 0);
             int dir = DirFromSigns(rawF, rawX);
             int lt = (int)leanTarget;
+            plainMove = !p.TapRevOn; // X25 「短按和换向」 off
             if (dir != prevDir || lt != prevLean)
             {
                 for (int a = 0; a < 2; a++)
@@ -811,8 +967,7 @@ namespace TarkovCrosshair
                     double oldT = AxisTarget(a, prevDir, prevLean), newT = AxisTarget(a, dir, lt);
                     if (oldT != newT)
                     {
-                        MoveCurve c0 = a == 0 ? p.CurveAD : p.CurveWS;
-                        StartLeg(a, oldT, newT, c0 == null ? 0 : c0.DurationMs, c0 == null ? null : c0.Speeds, a == 0 ? rawX : rawF);
+                        StartLeg(a, oldT, newT, moveMs[a], moveSp[a], a == 0 ? rawX : rawF); // X21: the effective curve
                     }
                 }
                 prevDir = dir; prevLean = lt;
@@ -822,16 +977,33 @@ namespace TarkovCrosshair
             bool anyFull = false;
             for (int a = 0; a < 2; a++)
             {
-                MoveCurve c = a == 0 ? p.CurveAD : p.CurveWS;
-                double total = c == null ? 0 : c.DurationMs;
+                double total = moveMs[a]; // X21: the effective curve (0 without a curve, as before)
                 double target = AxisTarget(a, dir, lt);
+                if (latchOn[a] && !plainMove) latchOn[a] = false; // X25: switched back on
+                if (latchOn[a]) target = latchT[a]; // X25 plain movement: the way out finishes first
                 liveTarget[a] = target;
                 holdMs[a] += dtMs; // X4 (B6): time since this axis's last outward press began
+                sinceBackMs[a] += dtMs; // X19
                 if (moving[a])
                 {
-                    travelMs[a] += dtMs;
+                    double adv = dtMs;
+                    // X19 来回快按幅度: the first altWin ms of a 来回快按 press climb at altDamp of the normal speed (100 % = skipped)
+                    if (legAlt[a] && outward[a] && altDamp[a] < 1.0 && pressMs[a] < altWin[a])
+                    {
+                        double inWin = Math.Min(dtMs, altWin[a] - pressMs[a]);
+                        adv = dtMs - inWin + inWin * altDamp[a];
+                    }
+                    travelMs[a] += adv;
                     if (outward[a]) pressMs[a] += dtMs;
-                    AdvanceLeg(a, target, total, c == null ? null : c.Speeds);
+                    AdvanceLeg(a, target, total, moveSp[a]);
+                    if (latchOn[a] && !moving[a])
+                    {
+                        // X25: the way out arrived; now the change that waited (let go / smaller) starts from here
+                        latchOn[a] = false;
+                        double real = AxisTarget(a, dir, lt);
+                        liveTarget[a] = real;
+                        if (real != target) StartLeg(a, target, real, total, moveSp[a], a == 0 ? rawX : rawF);
+                    }
                 }
                 else pos[a] = target;
                 double full = FullMag(a);
@@ -840,7 +1012,15 @@ namespace TarkovCrosshair
             if (!anyFull) level = dir >= 0 ? 1.0 : 0.0;
             MoveLevel = level > 1 ? 1 : level;
 
-            lean += (leanTarget - lean) * Ease(dt, p.LeanMs);
+            if (p.LeanTapRevOn)
+            {
+                // X25 「侧头短按和换向」: 短按 / Q<->E as the movement; otherwise exactly the two lines below
+                leanProf = p;
+                lean = leanTapRev.Step(dt, lean, leanTarget, p.LeanTapThresholdMs, p.LeanReverseMinMs, p.LeanReturnTimePct, p.LeanReversePauseMs,
+                    p.LeanCurveOn, p.LeanCurveMs, p.LeanCurveSpeeds, p.LeanMs, leanBase);
+            }
+            else if (p.LeanCurveOn) lean = leanCurve.Step(dtMs, lean, leanTarget, p.LeanCurveMs, p.LeanCurveSpeeds); // X22 侧头加速曲线
+            else lean += (leanTarget - lean) * Ease(dt, p.LeanMs);
             if (ringOnEdge && !preview) lean = leanTarget; // v4.1: the reset also snaps the lean (no 侧身过渡 slide)
             double lx, ly;
             if (lean < 0) { lx = -lean * Mix(view0.QX, view1.QX, blend); ly = -lean * Mix(view0.QY, view1.QY, blend); }
@@ -850,7 +1030,7 @@ namespace TarkovCrosshair
             // standLeanU, which runs over the longer move 总时长. Flag on: this block never runs (bit-identical to before).
             {
                 double slT = curDir >= 0 ? 1.0 : 0.0;
-                double slMs = Math.Max(p.CurveAD == null ? 0 : p.CurveAD.DurationMs, p.CurveWS == null ? 0 : p.CurveWS.DurationMs);
+                double slMs = Math.Max(moveMs[0], moveMs[1]); // X21: the effective curves
                 if (pm == PreviewMode.LeanQ || pm == PreviewMode.LeanE) standLeanU = 1; // the 侧身 previews keep showing the normal lean
                 else if ((ringOnEdge && !preview) || !(slMs > 0)) standLeanU = slT;
                 else if (slT > standLeanU) standLeanU = Math.Min(1.0, standLeanU + dtMs / slMs);
@@ -967,7 +1147,7 @@ namespace TarkovCrosshair
             // follows the move keys over the move 总时长. k = 0 -> factor exactly 1.
             // X12 (Leo 21 Nov 2026): recoil does NOT fade the stand point: it rises straight up from the current point (the
             // stand point standing still, the mirrored one after 换手, wherever the movement put it while moving).
-            double stillMs = Math.Max(p.CurveAD == null ? 0 : p.CurveAD.DurationMs, p.CurveWS == null ? 0 : p.CurveWS.DurationMs);
+            double stillMs = Math.Max(moveMs[0], moveMs[1]); // X21: the effective curves
             double stillT = curDir < 0 ? 1.0 : 0.0;
             if ((ringOnEdge && !preview) || pm == PreviewMode.RecoilMax) standStill = stillT;
             else standStill += (stillT - standStill) * Ease(dt, stillMs);

@@ -34,12 +34,12 @@ namespace TarkovCrosshair
         public const string AskText = "只发送：随机编号、版本号、每次用了多久。\r\n不发送用户名、电脑名、文件、IP 或游戏数据。以后可以在「常规」里改。";
         public const string AskYes = "可以";
         public const string AskNo = "不用";
-        public const string SettingLabel = "发送匿名统计（随机编号、版本号、使用时长）";
+        public const string SettingLabel = "为改善功能和使用体验，收集匿名数据。"; // v5.3 (Leo 30 Nov 2026, exact text)
         /// <summary>v5.1 (Leo 21 Nov 2026): the one-line notice next to the checkbox (常规 联网 and the wizard's last page).</summary>
-        public const string Notice = "默认发送匿名统计（随机编号、版本号、使用时长），不含个人信息，可在这里关闭。";
+        public const string Notice = "为改善功能和使用体验，收集匿名数据。"; // v5.3 (Leo 30 Nov 2026, exact text)
         public const string CrashSettingLabel = "程序出错后，问我要不要把错误记录发给作者";
         /// <summary>Safety line for README / guide (W25): what the app sends and when.</summary>
-        public const string SafetyLine = "只在检查更新和发送匿名统计（随机编号、版本号、使用时长，默认开，可在「常规」关闭）时联网。不上传个人信息，反馈和错误记录由你自己用邮件发给作者。";
+        public const string SafetyLine = "为改善功能和使用体验，收集匿名数据。"; // v5.3 (Leo 30 Nov 2026, exact text)
     }
 
     /// <summary>The heartbeat. Tick is called once a minute by a pool timer (Start) or directly by tests. One session id per
@@ -57,6 +57,10 @@ namespace TarkovCrosshair
         private Timer timer;
         private string sessionId = Guid.NewGuid().ToString("D");
         public int Sent { get; private set; }
+        /// <summary>v5.3 (X19b, Leo 30 Nov 2026): the anonymous settings snapshot (UsageSnapshot.Build) or null; asked once per
+        /// session, sent only with that session's FIRST heartbeat. Null = no "cfg" at all.</summary>
+        public Func<string> ConfigSource;
+        private string cfgSentFor; // the session whose first heartbeat already carried cfg
         public string SessionId { get { return sessionId; } }
 
         public UsageHeartbeat(IHttp http, NetPrefs prefs, string workerUrl, string version)
@@ -83,12 +87,12 @@ namespace TarkovCrosshair
             {
                 if (lastSentTicks != long.MinValue && nowUtc.Ticks - lastSentTicks > SleepGap.Ticks) sessionId = Guid.NewGuid().ToString("D");
                 lastSentTicks = nowUtc.Ticks; // also after a failure: no retry storm, next try in 15 min
-                HttpResult r = http.PostJson(workerUrl + "/hb", Payload(prefs.EnsureUsageId(), sessionId, version, false), UsageConfig.TimeoutMs);
+                HttpResult r = http.PostJson(workerUrl + "/hb", Payload(prefs.EnsureUsageId(), sessionId, version, false, FirstCfg()), UsageConfig.TimeoutMs);
                 Sent++;
                 if (r != null && r.Status == 409)
                 {
                     sessionId = Guid.NewGuid().ToString("D"); // the worker closed the old run (long silence): start a new one
-                    http.PostJson(workerUrl + "/hb", Payload(prefs.EnsureUsageId(), sessionId, version, false), UsageConfig.TimeoutMs);
+                    http.PostJson(workerUrl + "/hb", Payload(prefs.EnsureUsageId(), sessionId, version, false, FirstCfg()), UsageConfig.TimeoutMs);
                     Sent++;
                 }
                 return true;
@@ -108,8 +112,25 @@ namespace TarkovCrosshair
 
         public static string Payload(string id, string session, string version, bool end)
         {
+            return Payload(id, session, version, end, null);
+        }
+
+        /// <summary>X19b: cfg = a JSON object from UsageSnapshot.Build (only on a session's first heartbeat), or null.</summary>
+        public static string Payload(string id, string session, string version, bool end, string cfg)
+        {
+            bool withCfg = !end && cfg != null && cfg.Length > 1 && cfg[0] == '{' && cfg[cfg.Length - 1] == '}';
             return "{\"id\":" + MiniJson.Quote(id) + ",\"s\":" + MiniJson.Quote(session) + ",\"v\":" + MiniJson.Quote(NetVersion.Normal(version))
-                + (end ? ",\"end\":true}" : "}");
+                + (withCfg ? ",\"cfg\":" + cfg : "") + (end ? ",\"end\":true}" : "}");
+        }
+
+        /// <summary>X19b: the snapshot for this heartbeat when it is the first of its session, else null (marks it sent).</summary>
+        private string FirstCfg()
+        {
+            if (cfgSentFor == sessionId) return null;
+            cfgSentFor = sessionId;
+            Func<string> f = ConfigSource;
+            if (f == null) return null;
+            try { return f(); } catch (Exception) { return null; }
         }
 
         public void Dispose()

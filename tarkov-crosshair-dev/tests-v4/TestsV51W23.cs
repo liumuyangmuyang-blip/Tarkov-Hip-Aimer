@@ -116,7 +116,7 @@ namespace TarkovCrosshair.Tests
                 if (g.AnimPreset != "static" || g.ResAspectCustom != "16:9" || g.TapThresholdMs != 200 || g.ReverseMode != "slowstart" || g.ResStretched != null) d += "misc; ";
                 GlobalSettings h = GlobalSettings.CreateDefault(); h.TapThresholdMs = 10; h.Validate();
                 GlobalSettings i = GlobalSettings.CreateDefault(); i.TapThresholdMs = 900; i.AmmoStyle = "COLOR"; i.Validate();
-                if (h.TapThresholdMs != 60 || i.TapThresholdMs != 250 || i.AmmoStyle != "colour") d += "clamp " + h.TapThresholdMs + "/" + i.TapThresholdMs + "/" + i.AmmoStyle;
+                if (h.TapThresholdMs != GlobalSettings.TapThresholdMsMin || i.TapThresholdMs != GlobalSettings.TapThresholdMsMax || i.AmmoStyle != "colour") d += "clamp " + h.TapThresholdMs + "/" + i.TapThresholdMs + "/" + i.AmmoStyle;
                 Check("W23-3 bad v5.1 values -> defaults / clamped (mag 1..200, RPM 60..2000, style tokens, keys 1..254 distinct, tap 60..250)", d.Length == 0, d);
             }
             // W23-4 强化 key (decision 3 corrected): default Ctrl+T (切换战术设备模式); a file's own key is kept; pre-v4.0 = plain key
@@ -323,8 +323,8 @@ namespace TarkovCrosshair.Tests
                 GlobalSettings o; string err;
                 if (!SettingsIO.TryParse(LeoDefaultJson.Text, out o, out err) || o.AmmoReloadMs != 3000 || o.ReverseMinMs != 250 || o.ReturnTimePct != 100) d += "old file; ";
                 GlobalSettings c = GlobalSettings.CreateDefault();
-                c.AmmoReloadMs = 1; c.AmmoQuickReloadMs = 99999; c.TapThresholdMs = 1000; c.ReverseMinMs = -5; c.ReturnTimePct = 1; c.ReversePauseMs = 900; c.Validate();
-                if (c.AmmoReloadMs != 300 || c.AmmoQuickReloadMs != 4000 || c.TapThresholdMs != 250 || c.ReverseMinMs != 0 || c.ReturnTimePct != 25 || c.ReversePauseMs != 300) d += "clamp; ";
+                c.AmmoReloadMs = 1; c.AmmoQuickReloadMs = 99999; c.TapThresholdMs = 1000; c.ReverseMinMs = -5; c.ReturnTimePct = 1; c.ReversePauseMs = 5000; c.Validate(); /* X21: range now 0..1000 */
+                if (c.AmmoReloadMs != 300 || c.AmmoQuickReloadMs != 4000 || c.TapThresholdMs != GlobalSettings.TapThresholdMsMax || c.ReverseMinMs != 0 || c.ReturnTimePct != GlobalSettings.ReturnTimePctMin || c.ReversePauseMs != GlobalSettings.ReversePauseMsMax) d += "clamp; "; // X21: wider ranges
                 GlobalSettings b = GlobalSettings.CreateDefault();
                 b.AmmoReloadMs = double.NaN; b.ReversePauseMs = double.PositiveInfinity; b.Validate();
                 if (b.AmmoReloadMs != 3000 || b.ReversePauseMs != 0) d += "nan; ";

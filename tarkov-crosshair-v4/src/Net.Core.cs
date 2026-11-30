@@ -149,6 +149,8 @@ namespace TarkovCrosshair
         public bool UsageAsked;
         public bool UsageOptIn;
         public string UsageId = "";
+        /// <summary>v5.3 (X26): the last version whose 更新公告 was shown ("" = never; set on a fresh install too).</summary>
+        public string NoticeSeen = "";
 
         public string Serialize()
         {
@@ -158,7 +160,8 @@ namespace TarkovCrosshair
                 + "  \"lastCheckUtcTicks\": " + LastCheckUtcTicks.ToString(CultureInfo.InvariantCulture) + ",\n"
                 + "  \"usageAsked\": " + (UsageAsked ? "true" : "false") + ",\n"
                 + "  \"usageOptIn\": " + (UsageOptIn ? "true" : "false") + ",\n"
-                + "  \"usageId\": " + MiniJson.Quote(UsageId ?? "") + "\n}\n";
+                + "  \"usageId\": " + MiniJson.Quote(UsageId ?? "") + ",\n"
+                + "  \"noticeSeen\": " + MiniJson.Quote(NoticeSeen ?? "") + "\n}\n";
         }
 
         public static NetPrefs Parse(string json)
@@ -175,6 +178,7 @@ namespace TarkovCrosshair
             string id = MiniJson.Str(o, "usageId") ?? "";
             Guid g;
             p.UsageId = Guid.TryParse(id, out g) ? g.ToString("D") : "";
+            p.NoticeSeen = MiniJson.Str(o, "noticeSeen") ?? ""; // X26
             return p;
         }
 

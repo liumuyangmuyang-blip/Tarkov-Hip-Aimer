@@ -53,7 +53,7 @@ namespace TarkovCrosshair.Tests
         /// <summary>The profile 「Leo默认 (旧)」 of Leo's own file as JSON (the source of every 推荐 / 默认).</summary>
         static JsonObject W18LeoJson()
         {
-            JsonObject root = (JsonObject)JsonNode.Parse(LeoDefaultJson.Text);
+            JsonObject root = (JsonObject)JsonNode.Parse(LeoDefaultV52Json.Text); // X21: 推荐 (built-in v5.2 curve) = the frozen v5.2 text
             foreach (JsonNode n in (JsonArray)root["Profiles"])
                 if ((string)n["Name"] == LeoDefaultJson.ProfileName) return (JsonObject)n;
             return null;
@@ -153,7 +153,7 @@ namespace TarkovCrosshair.Tests
                 for (int i = 0; i < MotionCurve.Points; i++)
                     constOk &= (double)ad["Speeds"][i] == Profile.RecommendedSpeeds[i] && (double)ws["Speeds"][i] == Profile.RecommendedSpeeds[i];
                 GlobalSettings d = GlobalSettings.CreateDefault(); d.Validate();
-                bool fresh = d.Active.CurveAD.IsRecommended && d.Active.CurveWS.IsRecommended;
+                bool fresh = d.Active.CurveAD.MoveOn && d.Active.CurveWS.MoveOn && d.Active.CurveAD.DurationMs == 600; // X21 (v5.3 final 600 ms): fresh install = 最新推荐 (Leo 30 Nov)
                 Profile p = d.Active.Clone();
                 p.CurveAD.DurationMs = 120; p.CurveAD.SetPreset(3); p.CurveWS.SetPreset(1);
                 bool changed = !p.CurveAD.IsRecommended && !p.CurveWS.IsRecommended;
@@ -165,7 +165,7 @@ namespace TarkovCrosshair.Tests
                 MoveCurve noSpeeds = new MoveCurve(250, MotionCurve.Presets[2]); noSpeeds.Speeds = null; noSpeeds.Validate();
                 bool fallback = string.Join(",", noSpeeds.Speeds) == "0,15,45,75,100";
                 string file = "/home/dev/tarkov-crosshair-dev/v4-requests/LEO-DEFAULT-v5-settings.json";
-                bool src = !File.Exists(file) || JsonNode.DeepEquals(JsonNode.Parse(File.ReadAllText(file)), JsonNode.Parse(LeoDefaultJson.Text));
+                bool src = !File.Exists(file) || JsonNode.DeepEquals(JsonNode.Parse(File.ReadAllText(file)), JsonNode.Parse(LeoDefaultV52Json.Text)); // X21: the frozen v5.2 text
                 Check("W18-1 推荐 curve = Leo's file (「Leo默认 (旧)」 430 ms 0/15/45/75/100 on both axes); fresh install is 「推荐」; 恢复推荐 returns exactly to it; 新建配置 and a file curve without speeds get it; LeoDefaultJson = LEO-DEFAULT-v5-settings.json",
                     constOk && fresh && changed && back && blankRec && fallback && src,
                     "const=" + constOk + " fresh=" + fresh + " changed=" + changed + " back=" + back + " blank=" + blankRec + " fallback=" + fallback + " src=" + src);
@@ -174,12 +174,18 @@ namespace TarkovCrosshair.Tests
             // ---- W18-2 every 推荐 / 默认 (move curve, recoil, lean, jump, appearance, 强化, 换手) = Leo's file
             {
                 GlobalSettings d = GlobalSettings.CreateDefault(); d.Validate();
-                List<string> fresh = W18Diff(d.Active, leo, "Name", "SavedDefault", "SavedDefaultAt");
+                List<string> fresh = W18Diff(Profile.CreateLeoDefaultV52("f"), leo, "Name", "SavedDefault", "SavedDefaultAt"); // X21: his v5.2 file = the v5.2 slot; fresh install = 最新推荐 (X21-2)
                 Profile edited = d.Active;
                 edited.RecoilMaxPx = 3; edited.LeanMs = 900; edited.Jump.TotalMs = 1500; edited.Diameter = 40; edited.Boost.GlowPx = 0; edited.HandSwitchMs = 1;
                 edited.Dirs[0].OffY = 77; edited.CurveAD.DurationMs = 5;
                 Profile restored = d.RestoreLeoDefault(edited);
-                List<string> rest = W18Diff(restored, leo, "Name", "SavedDefault", "SavedDefaultAt");
+                // X21 (Leo 30 Nov 2026): 恢复到 Leo 推荐 = the new built-in 最新推荐 (its fields are pinned by X21-2)
+                List<string> rest = new List<string>();
+                {
+                    Profile want = Profile.CreateLeoDefault(restored.Name); want.SavedDefault = restored.SavedDefault; want.SavedDefaultAt = restored.SavedDefaultAt;
+                    want.DefaultsSlotUsed = restored.DefaultsSlotUsed;
+                    if (X21Json(want) != X21Json(restored)) rest.Add("restore != 最新推荐");
+                }
                 // 新建配置: Leo's 外观 / 强化 / 换手颜色 / times; amounts 0, 跳跃 off, 换手 all 自动
                 Profile blank = Profile.CreateBlank("b");
                 Profile leoP = Profile.CreateLeoDefault("x");
@@ -253,7 +259,7 @@ namespace TarkovCrosshair.Tests
                     {
                         int at = 1 + r2.Next(t.Length - 2);
                         int pk = t.IndexOf("\"Profiles\"", StringComparison.Ordinal);
-                        if (pk >= 0 && at > pk && at < pk + 10) continue;
+                        if (pk >= 0 && at > pk && at < pk + 13) continue; // X25: also the ": " after the key (a '"' there turns the list into a string; hit once the default text changed)
                         { int bp = t.LastIndexOf('}', at - 1), np = t.IndexOf('{', at); // X18: junk BETWEEN two profile objects (no entry to skip) drops one; pre-existing parser edge, hit once the default text changed
                           if (bp > pk && np > 0 && t.Substring(bp + 1, np - bp - 1).Trim() == "," ) continue; } // X18: a typo inside the key "Profiles" itself loses the list by design (hit once the default text changed)
                         string m;
@@ -452,7 +458,7 @@ namespace TarkovCrosshair.Tests
                     if (p.Boost.OwnLook && W18SamePixels(RingStyle.From(p, 0, false), RingStyle.From(v, 0, false), out why)) ok++;
                     Profile c = Profile.CreateLeoDefault("y");
                     c.CopyAppearanceFrom(p);
-                    if (c.AppearanceKey() == p.AppearanceKey() && c.RecoilMaxPx == 28.8) copyOk++; // v5.1.1 (X5, Leo 21 Nov 2026): 上抬 4.00 %
+                    if (c.AppearanceKey() == p.AppearanceKey() && c.RecoilMaxPx == 54.72) copyOk++; // v5.3 (X25, Leo's final 30 Nov file): 上抬 54.72 px
                 }
                 Check("W18-7 「和正常准星一样」 makes the 强化 look draw exactly like the normal one; CopyAppearanceFrom copies every 外观 value (incl. 强化 and style) and nothing else",
                     ok == n && copyOk == n, "copy " + ok + "/" + n + " appearance " + copyOk + "/" + n);
@@ -462,7 +468,7 @@ namespace TarkovCrosshair.Tests
             {
                 string move = W18Src("SettingsForm.PageMove.cs"), style = W18Src("StylePanel.cs"), gen = W18Src("SettingsForm.PageGeneral.cs"),
                     lean = W18Src("SettingsForm.PageLeanHand.cs");
-                bool h1 = !move.Contains("380") && !move.Contains("慢起 ·") && move.Contains("\"恢复推荐（\" + Profile.RecommendedCurveMs + \" ms）\"")
+                bool h1 = !move.Contains("380") && !move.Contains("慢起 ·") && move.Contains("AccentBtn(\"恢复推荐\"") /* X21 */
                     && !move.Contains("MotionCurve.RecommendedPreset ? AccentBtn");
                 bool m6 = style.Contains("\"描边（推荐）\"") && !style.Contains("描边（推荐，");
                 bool l7 = true;

@@ -1,4 +1,6 @@
-// v4.0 自定义准星图片 (Windows: System.Drawing). Pictures live in 「准星样式 Crosshairs」 next to settings.json.
+// v4.0 自定义准星图片 (Windows: System.Drawing). Pictures live in 「准星样式 Crosshairs」.
+// v5.3 (X24): that folder is 其他 Other\准星样式 Crosshairs (AppLayout.CrosshairDir); AppLayout.EnsureLayout moves the old
+// top-level one (or one next to settings.json) there at start.
 // The centre hole is NOT baked into the file: RingRaster cuts it on every render (radius = 中心留空, at least 3 px),
 // so the game's own centre dot always shows whatever picture is used.
 // v4.1 (BRUTE40 P2-8/P2-9): the size is read from the PNG header before anything is decoded; the overlay thread never
@@ -54,7 +56,7 @@ namespace TarkovCrosshair
 
         public static string Folder()
         {
-            return SettingsIO.CrosshairDir();
+            return AppLayout.CrosshairDir();
         }
 
         /// <summary>Creates the folder when missing. Returns false (with a message) when Windows refuses.</summary>

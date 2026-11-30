@@ -158,6 +158,16 @@ namespace TarkovCrosshair
             return r.ToString("0.00", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>v5.3 (X21): the 站立点 of the built-in 「最新推荐」 as the 站立静止偏移 note shows it, computed from
+        /// Profile.CreateLeoDefault (tuned at 1440 p / FOV 75: 7.2 px per %), not typed in.</summary>
+        public static string StandBuiltInText()
+        {
+            Profile d = Profile.CreateLeoDefault("x");
+            double x = d.StandAsZero ? d.StandOffsetX : 0, y = d.StandAsZero ? d.StandOffsetY : 0;
+            double k = 100.0 / ReferenceHalfHeight;
+            return "内置「Leo默认」是 " + FormatPct(x * k, OffsetAxis.X) + "  " + FormatPct(y * k, OffsetAxis.Y);
+        }
+
         /// <summary>A signed PROFILE % as 「← 4.17%」 / 「↑ 1.39%」; 0 → 「0.00%」 (no arrow).</summary>
         public static string FormatPct(double pct, OffsetAxis axis)
         {

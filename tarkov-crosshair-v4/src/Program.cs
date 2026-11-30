@@ -14,7 +14,7 @@ namespace TarkovCrosshair
     {
         public const string ProductName = "Tarkov Hip Aimer 塔科夫腰射准星 — by Leo";
         public const string ShortName = "Tarkov Hip Aimer";
-        public const string Version = "v5.2";
+        public const string Version = "v5.3";
         /// <summary>Chinese product name shown under the English brand (header, splash).</summary>
         public const string ChineseName = "塔科夫腰射准星";
         public const string MutexName = @"Local\TarkovHipAimer_Leo";
@@ -47,6 +47,8 @@ namespace TarkovCrosshair
         private static void Main(string[] args)
         {
             StartupClock.Mark("进程启动 → Main");
+            // v5.3 (X24): folder layout (指南 Guide.txt, 设置数据 Settings, 其他 Other); moves older layouts' files. Never throws.
+            AppLayout.EnsureLayout();
             // v5.0.2 (AUDIT F14): multicore JIT -- from the second start on, startup methods compile on another core.
             // One small file next to settings.json; never fails the start.
             try
@@ -152,7 +154,10 @@ namespace TarkovCrosshair
         private static void LogLoop()
         {
             // v5.0.2 (AUDIT F17): a crash.log over 1 MB becomes crash.old.log before the first line of this run
-            LogRotation.RotateIfBig(Path.Combine(BaseDir, "crash.log"));
+            // v5.3 (X24): crash.log lives in 其他 Other\错误记录 Crash logs; the layout moves an older one there first
+            try { AppLayout.EnsureLayout(); } catch (Exception) { }
+            string logPath = Path.Combine(AppLayout.LogDir(), "crash.log");
+            LogRotation.RotateIfBig(logPath);
             while (true)
             {
                 StringBuilder batch = new StringBuilder();
@@ -162,7 +167,7 @@ namespace TarkovCrosshair
                     logWriting = true;
                     while (logQueue.Count > 0) batch.Append(logQueue.Dequeue());
                 }
-                try { File.AppendAllText(Path.Combine(BaseDir, "crash.log"), batch.ToString(), Encoding.UTF8); }
+                try { File.AppendAllText(logPath, batch.ToString(), Encoding.UTF8); }
                 catch (Exception) { }
             }
         }
@@ -188,7 +193,7 @@ namespace TarkovCrosshair
 
         private static void ReportCrash(Exception ex)
         {
-            try { CrashStore.Save(SettingsIO.UserDir(), ex, Version); } catch (Exception) { } // v5.1 (W28): scrubbed copy, asked about later
+            try { CrashStore.Save(AppLayout.LogDir(), ex, Version); } catch (Exception) { } // v5.1 (W28): scrubbed copy, asked about later
             Log(ex.ToString());
             FlushLog(1000);
             try
@@ -303,6 +308,7 @@ namespace TarkovCrosshair
             string loadMsg;
             SettingsIO.ScreenProbe = PrimaryScreenPixels; // first run: 游戏分辨率 = this screen's real pixels
             FirstRun = !File.Exists(SettingsPath); // no settings.json yet: offer 「导入旧版设置」 once the window is up
+            SettingsIO.UpgradeOnLoad = true; // v5.3 (X21b): an older settings.json is upgraded once (backup in 用户旧数据 Old settings)
             Settings = SettingsIO.Load(SettingsPath, out loadMsg);
             UiPerf.Set(Settings.PerfMode);
             StartupClock.Mark("读取设置 settings.json" + (FirstRun ? "（第一次运行）" : ""));
@@ -327,8 +333,24 @@ namespace TarkovCrosshair
                         delegate { Changed(); }),
                     new NetHttp(), Program.Version, Application.ExecutablePath, SettingsIO.UserDir(), Program.Log);
                 net.Updates.RestartRequested += delegate { ExitApp(); };
+                // v5.3 (X19b, Leo 30 Nov 2026): anonymous settings snapshot, first heartbeat of each session only (stats on)
+                int dpiPct = 100;
+                try { using (System.Drawing.Graphics gr = invoker.CreateGraphics()) dpiPct = (int)Math.Round(gr.DpiX / 96.0 * 100.0); } catch (Exception) { }
+                net.ConfigSource = delegate
+                {
+                    GlobalSettings g = Settings;
+                    if (g == null) return null;
+                    UsageEnv env = new UsageEnv();
+                    env.DpiPct = dpiPct;
+                    env.CpuCores = Environment.ProcessorCount;
+                    try { env.MonitorHz = RefreshRate.Primary(); } catch (Exception) { }
+                    FilterHost fh = Filter;
+                    if (fh != null) { try { env.FilterOn = fh.IsOn; env.FilterPreset = fh.PresetName; } catch (Exception) { } }
+                    return UsageSnapshot.Build(g, g.FindProfile(g.ActiveProfile), env);
+                };
             }
             catch (Exception ex) { Program.Log("net: init: " + ex.Message); net = null; }
+            InitUpdateNotice(ref loadMsg); // v5.3 (X26): 更新公告 once per version (replaces the one-line upgrade notice)
             trimTimer = new System.Windows.Forms.Timer();
             trimTimer.Interval = 600;
             trimTimer.Tick += delegate
@@ -442,6 +464,7 @@ namespace TarkovCrosshair
             {
                 // Started at sign-in (Run key): overlay + tray only.
                 if (loadMsg != null) ShowBalloon(loadMsg, ToolTipIcon.Warning);
+                ArmUpdateNotice(); // X26: shown once the game is not in front
                 return;
             }
             string startMsg = loadMsg;
@@ -468,6 +491,7 @@ namespace TarkovCrosshair
                     if (form != null && !form.IsDisposed && form.Visible) ThemedDialog.Show(form, startMsg, false);
                     else ShowBalloon(startMsg, ToolTipIcon.Warning);
                 }
+                ArmUpdateNotice(); // X26: after the wizard / start message, never over the game
             };
             bool splashShown = false;
             if (Splash.ShouldShow(Settings))
@@ -740,6 +764,76 @@ namespace TarkovCrosshair
             tray.Text = t;
         }
 
+        // ---- v5.3 (X26, Leo 30 Nov 2026): 更新公告 (UpdateNotice.cs rules, UpdateNoticeForm.cs dialog) ----
+        // Once per version: shown when a settings.json existed before this start and net-prefs.json noticeSeen is older than
+        // Program.Version (or empty). Fresh install: noticeSeen = this version, nothing shown (the tutorial runs instead).
+        // Never while the game is in front: a 2 s check waits until it is not, or until the settings window opens.
+        // noticeSeen lives in net-prefs.json (the NetHub's own NetPrefs instance, so its saves keep it), not in settings.json.
+        private bool noticePending, noticeArmed;
+        private NetPrefs noticePrefs;
+        private System.Windows.Forms.Timer noticeTimer;
+
+        private string NoticePrefsPath() { return NetPrefs.PathIn(SettingsIO.UserDir()); }
+
+        private void InitUpdateNotice(ref string loadMsg)
+        {
+            try
+            {
+                noticePrefs = net != null ? net.Updates.Prefs : NetPrefs.Load(NoticePrefsPath());
+                bool settingsExisted = !FirstRun; // FirstRun = no settings.json before SettingsIO.Load
+                noticePending = UpdateNoticeLogic.ShouldShow(settingsExisted, noticePrefs.NoticeSeen, Program.Version);
+                if (!settingsExisted) MarkNoticeSeen();
+                // the announcement says what the one-line upgrade notice says: the user gets only the announcement
+                if (noticePending) loadMsg = UpdateNoticeLogic.WithoutUpgradeLine(loadMsg, SettingsIO.UpgradeNotice);
+                Program.Log("update notice: " + (noticePending ? "pending" : "not needed") + " (seen " + (noticePrefs.NoticeSeen ?? "") + ", settings " + (settingsExisted ? "existed" : "new") + ")");
+            }
+            catch (Exception ex) { Program.Log("update notice: init: " + ex.Message); noticePending = false; }
+        }
+
+        private void MarkNoticeSeen()
+        {
+            if (noticePrefs == null) noticePrefs = NetPrefs.Load(NoticePrefsPath());
+            noticePrefs.NoticeSeen = Program.Version;
+            if (!noticePrefs.Save(NoticePrefsPath())) Program.Log("update notice: net-prefs.json not saved");
+        }
+
+        /// <summary>Start-up is done (splash, wizard, start message): from now on a pending announcement may show.</summary>
+        private void ArmUpdateNotice()
+        {
+            noticeArmed = true;
+            TryShowUpdateNotice();
+        }
+
+        private void TryShowUpdateNotice()
+        {
+            if (!noticePending || !noticeArmed || exiting) return;
+            bool settingsOpen = form != null && !form.IsDisposed && form.Visible;
+            bool game = false;
+            try { game = GameWindow.IsForeground(Settings.GameWindowTitle); } catch (Exception) { }
+            if (!UpdateNoticeLogic.CanShowNow(game, settingsOpen))
+            {
+                if (noticeTimer == null)
+                {
+                    noticeTimer = new System.Windows.Forms.Timer();
+                    noticeTimer.Interval = 2000;
+                    noticeTimer.Tick += delegate { TryShowUpdateNotice(); };
+                }
+                if (!noticeTimer.Enabled) noticeTimer.Start();
+                return;
+            }
+            if (noticeTimer != null) { noticeTimer.Stop(); noticeTimer.Dispose(); noticeTimer = null; }
+            noticePending = false;
+            MarkNoticeSeen();
+            UpdateNoticeForm.ShowNotice(settingsOpen ? form : null, Program.Version);
+        }
+
+        /// <summary>The settings 「更新公告」 button: shows the announcement now (it also counts as seen).</summary>
+        public void ShowUpdateNotice(Form owner)
+        {
+            if (noticePending) { noticePending = false; if (noticeTimer != null) noticeTimer.Stop(); MarkNoticeSeen(); }
+            UpdateNoticeForm.ShowNotice(owner, Program.Version);
+        }
+
         public void ShowBalloon(string text, ToolTipIcon icon)
         {
             if (tray == null || !tray.Visible) return;
@@ -776,6 +870,8 @@ namespace TarkovCrosshair
             else if (!shownOnce) Program.Log("启动耗时 设置窗口第一次显示（后台已创建）: " + sw.ElapsedMilliseconds + " ms（启动后 " + StartupClock.Ms + " ms）");
             shownOnce = true;
             StartupClock.SetPhase("空闲");
+            // X26: a pending 更新公告 (deferred while the game was in front) shows over the settings window
+            if (noticeArmed && noticePending) { try { invoker.BeginInvoke((Action)delegate { TryShowUpdateNotice(); }); } catch (Exception) { } }
         }
 
         private bool shownOnce;
