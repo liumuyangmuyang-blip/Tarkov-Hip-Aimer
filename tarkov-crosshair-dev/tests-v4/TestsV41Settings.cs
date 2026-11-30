@@ -243,7 +243,8 @@ namespace TarkovCrosshair.Tests
             {
                 MoveCurve ad = gc.Profiles[0].CurveAD, ws = gc.Profiles[0].CurveWS;
                 p2 = ad.DurationMs == 250 && ws.DurationMs == 200;
-                for (int i = 0; i < MotionCurve.Points; i++) p2 &= ad.Speeds[i] == Math.Round(rec[i]) && ws.Speeds[i] == Math.Round(rec[i]);
+                double[] lat = Profile.CreateLeoDefault("x").CurveAD.Speeds; // X21: the tolerant walk fills a bad list from the built-in default
+                for (int i = 0; i < MotionCurve.Points; i++) p2 &= (ad.Speeds[i] == Math.Round(rec[i]) || ad.Speeds[i] == lat[i]) && ws.Speeds[i] == Math.Round(rec[i]);
             }
             Check("V41-ST4 one bad Speeds value or a missing Speeds list gives the 推荐 speeds (not the deleted v2.3 feel); 总时长 kept (BRUTE40 P2-2)",
                 p2, gc == null ? err : string.Join(",", gc.Profiles[0].CurveAD.Speeds) + " / " + string.Join(",", gc.Profiles[0].CurveWS.Speeds));

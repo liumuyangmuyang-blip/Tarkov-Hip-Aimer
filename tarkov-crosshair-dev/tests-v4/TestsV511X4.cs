@@ -49,7 +49,7 @@ namespace TarkovCrosshair.Tests
         /// Max = largest |MoveX|,|MoveY| while keys are used; MaxLate = the same over the last second of key use.</summary>
         static X4Result X4Run(List<X4Press> ps, double fps, Action<GlobalSettings> tune)
         {
-            GlobalSettings g = GlobalSettings.CreateDefault(); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
+            GlobalSettings g = GlobalSettings.CreateDefault(); X21V52(g); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
             if (tune != null) tune(g);
             Profile p = g.Active;
             MotionEngine e = new MotionEngine();
@@ -83,7 +83,7 @@ namespace TarkovCrosshair.Tests
         /// <summary>Peak of ONE press of heldMs from rest on Leo's default profile (largest axis offset): the yardstick for "small".</summary>
         static double X4TapPeak(double heldMs)
         {
-            GlobalSettings g = GlobalSettings.CreateDefault(); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */
+            GlobalSettings g = GlobalSettings.CreateDefault(); X21V52(g); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */
             Profile p = g.Active;
             double m = 0;
             for (int d = 0; d < 4; d++) m = Math.Max(m, Math.Max(Math.Abs(p.Dirs[d].OffX), Math.Abs(p.Dirs[d].OffY)));
@@ -92,7 +92,7 @@ namespace TarkovCrosshair.Tests
         }
 
         /// <summary>v5.1.1 (X5): the built-in profile without its 站立 point (screen places kept).</summary>
-        static Profile X5Flat() { Profile p = Profile.CreateLeoDefault("f"); p.SetStandPoint(0, 0); return p; }
+        static Profile X5Flat() { Profile p = Profile.CreateLeoDefaultV52("f"); p.SetStandPoint(0, 0); return p; }
 
         static void V511X4Tests()
         {
@@ -104,7 +104,7 @@ namespace TarkovCrosshair.Tests
                 foreach (double fps in rates)
                     for (int d = 0; d < 8 && ok; d++)
                     {
-                        GlobalSettings g = GlobalSettings.CreateDefault(); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
+                        GlobalSettings g = GlobalSettings.CreateDefault(); X21V52(g); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
                         Profile p = g.Active;
                         MotionEngine e = new MotionEngine();
                         InputState i = new InputState();
@@ -189,7 +189,7 @@ namespace TarkovCrosshair.Tests
             // X4-5 a short tap goes out and comes back along the same path (the way back = the outward travel played backwards)
             foreach (double held in new double[] { 50, 100, 150 })
             {
-                GlobalSettings g = GlobalSettings.CreateDefault(); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
+                GlobalSettings g = GlobalSettings.CreateDefault(); X21V52(g); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
                 Profile p = g.Active;
                 MotionEngine e = new MotionEngine();
                 const double fps = 240;
@@ -216,7 +216,7 @@ namespace TarkovCrosshair.Tests
                     List<X4Press> ps = X4Alt("ADAD", 80, 1500, 20, 0.3, new Random(66), 0);
                     double t0 = 0; foreach (X4Press q in ps) t0 = Math.Max(t0, q.E);
                     ps.Add(new X4Press(t0, t0 + 1500, 'D'));
-                    GlobalSettings g = GlobalSettings.CreateDefault(); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
+                    GlobalSettings g = GlobalSettings.CreateDefault(); X21V52(g); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false;
                     Profile p = g.Active;
                     MotionEngine e = new MotionEngine(); LiveInputFilter f = new LiveInputFilter();
                     double dt = 1000 / fps; bool onTarget = false;
@@ -270,7 +270,7 @@ namespace TarkovCrosshair.Tests
                 det += "停顿80 max " + F(rp.Max) + " 最短300 max " + F(rm.Max) + " ";
                 if (rp.Max > lim || rm.Max > lim || !rp.Settled || !rm.Settled) ok = false;
                 // 短按阈值 labels the spam presses
-                GlobalSettings gt = GlobalSettings.CreateDefault(); gt.Active.SetStandPoint(0, 0); gt.OnlyWhenGameFocused = false; gt.TapThresholdMs = 250;
+                GlobalSettings gt = GlobalSettings.CreateDefault(); X21V52(gt); gt.Active.SetStandPoint(0, 0); gt.OnlyWhenGameFocused = false; gt.TapThresholdMs = 250;
                 MotionEngine et = new MotionEngine(); LiveInputFilter ft = new LiveInputFilter();
                 for (double t = 0; t < 3200; t += 1000 / 144.0) et.Update(1 / 144.0, ft.Next(X4Keys(ps, t), true, true), gt.Active, gt, PreviewMode.Live, 1);
                 det += "taps " + et.TapCount;
@@ -280,7 +280,7 @@ namespace TarkovCrosshair.Tests
 
             // X4-9 回程时间 / 换向停顿 come from the settings (移动 page sliders); the engine fields only override when set
             {
-                GlobalSettings g = GlobalSettings.CreateDefault(); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false; g.ReturnTimePct = 200;
+                GlobalSettings g = GlobalSettings.CreateDefault(); X21V52(g); g.Active.SetStandPoint(0, 0); /* v5.1.1 (X5, Leo 21 Nov 2026): the built-in has a 站立 point now; this case measures around the centre */ g.OnlyWhenGameFocused = false; g.ReturnTimePct = 200;
                 Profile p = g.Active;
                 MotionEngine e = new MotionEngine();
                 InputState a = new InputState(); a.Left = true;

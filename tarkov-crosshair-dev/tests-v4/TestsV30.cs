@@ -378,7 +378,7 @@ namespace TarkovCrosshair.Tests
                 && !GameWindow.TitleMatches("abc", "") && !GameWindow.TitleMatches("abc", "   ") && !GameWindow.TitleMatches("abc", null);
             GlobalSettings tv; string err;
             bool clamp = SettingsIO.TryParse("{\"GameWindowTitle\":\"   \",\"OnlyWhenGameFocused\":false}", out tv, out err) && tv.GameWindowTitle == "EscapeFromTarkov" && !tv.OnlyWhenGameFocused;
-            GlobalSettings tw; bool trim = SettingsIO.TryParse("{\"GameWindowTitle\":\"  Tarkov  \"}", out tw, out err) && tw.GameWindowTitle == "Tarkov" && tw.OnlyWhenGameFocused;
+            GlobalSettings tw; bool trim = SettingsIO.TryParse("{\"GameWindowTitle\":\"  Tarkov  \"}", out tw, out err) && tw.GameWindowTitle == "Tarkov" && !tw.OnlyWhenGameFocused; // X25: absent -> the new default off
             Check("G7 只在塔科夫前台时显示: truth table (master / 开镜·自由视角 / option / game / own window, 32 rows); engine alpha; no live keys while the game is not in front; option off = v2.4.5; previews work; title match; settings",
                 bad.Length == 0 && eb.Length == 0 && deaf && live && offReads && preview && titles && clamp && trim,
                 "table=" + (bad.Length == 0 ? "ok" : bad) + " engine=" + (eb.Length == 0 ? "ok" : eb) + " deaf=" + deaf + " live again=" + live + " option off=" + offReads +

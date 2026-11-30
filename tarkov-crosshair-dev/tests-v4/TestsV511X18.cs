@@ -22,6 +22,7 @@ namespace TarkovCrosshair.Tests
             Profile p = g == null ? null : g.FindProfile("Leo默认 (旧)");
             if (p == null) return Profile.CreateLeoDefault(name);
             p = p.CloneValues(); p.Name = name; p.SavedDefault = null; p.SavedDefaultAt = null;
+            p.LeanTapRevOn = false; // X25: goldens were taken before 「侧头短按和换向」 (off = the lean as before, bit for bit)
             return p;
         }
 
@@ -71,7 +72,7 @@ namespace TarkovCrosshair.Tests
         }
 
         // 调参 base, monitor, window title and first-run flags stay the code defaults (Leo 21 Nov 2026)
-        static readonly string[] X18GlobalSkip = { "Profiles", "ActiveProfile", "ResAspectCustom",
+        static readonly string[] X18GlobalSkip = { "Profiles", "ActiveProfile", "OnlyWhenGameFocused" /* X25: default off, checked below */, "ResAspectCustom",
             "ResFovType", "ResBaseW", "ResBaseH", "ResBaseFov", "ResBaseAspect", "ResV41",
             "MonitorIndex", "GameWindowTitle", "WizardDone", "TutorialDone", "MustReadAck", "NetStatsConsent", "Version" };
         // Leo 21 Nov 2026: his screen (1800×1440, 5:4, stretched, FOV 75) and Autostart / GrenadeHideOn off are defaults too
@@ -87,7 +88,7 @@ namespace TarkovCrosshair.Tests
                 else
                 {
                     GlobalSettings fresh = GlobalSettings.CreateDefault(); fresh.Validate();
-                    foreach (Profile got in new Profile[] { fresh.Active, Profile.CreateLeoDefault("x"), fresh.RestoreLeoDefault(Profile.CreateBlank("y")) })
+                    foreach (Profile got in new Profile[] { Profile.CreateLeoDefaultV52("x") }) /* X21 (Leo 30 Nov 2026): the built-in default changed; this pins the v5.2 one (v5.2 slot) */
                     {
                         Profile c = got.CloneValues(); c.Name = leo.Name; c.SavedDefault = null; c.SavedDefaultAt = null;
                         List<string> diffs = new List<string>(); int n = 0;
@@ -95,7 +96,7 @@ namespace TarkovCrosshair.Tests
                         if (diffs.Count > 0 || n < 100) d += n + " values, diffs " + DiffStr(diffs) + "; ";
                         if (SettingsIO.ExportProfile(c) != SettingsIO.ExportProfile(leo)) d += "export differs; ";
                     }
-                    Profile a = fresh.Active;
+                    Profile a = Profile.CreateLeoDefaultV52("a"); // X21 (Leo 30 Nov 2026): the 21 Nov values are the v5.2 slot now
                     if (!(a.StandAsZero && a.StandOffsetX == 26.28 && a.StandOffsetY == -25.92 && a.LeanMs == 350 && a.RecoilRiseMs == 310
                         && !a.StandLeanSame && Math.Abs(a.StandLeanQX - 15.84) < 1e-9 && a.StandLeanQY == -28.8 && a.StandLeanEX == 20.16 && a.StandLeanEY == -21.6
                         && !a.Boost.OwnLook && a.Boost.Diameter == 15 && a.Boost.GlowPx == 4 && a.Boost.OuterThickness == 2.5 && a.Boost.Thickness == 1.8 && a.Boost.FollowHandColor && a.Shape == "cross" && a.CrossGap == 5.5)) d += "spot values; ";
@@ -109,7 +110,7 @@ namespace TarkovCrosshair.Tests
                 if (leo == null) d = "fixture missing; ";
                 else
                 {
-                    Profile n = Profile.CreateLeoDefault("n");
+                    Profile n = Profile.CreateLeoDefaultV52("n"); /* X21 (Leo 30 Nov 2026): the built-in default changed; this pins the v5.2 one (v5.2 slot) */
                     for (int hand = 0; hand < 2; hand++)
                     {
                         HandView vn = new HandView(), vl = new HandView(); n.FillView(hand, vn); leo.FillView(hand, vl);
@@ -149,7 +150,7 @@ namespace TarkovCrosshair.Tests
                 foreach (KeyValuePair<string, JsonNode> kv in jd) keys.Add(kv.Key);
                 foreach (string k in keys)
                 {
-                    if (Array.IndexOf(X18GlobalSkip, k) >= 0) continue;
+                    if (Array.IndexOf(X18GlobalSkip, k) >= 0 || k == "AppVersion") continue; // X21b: the writer version, not a setting
                     JsonNode a = jf[k], b = jd[k];
                     bool eq = (a == null && b == null) || (a != null && b != null && JsonNode.DeepEquals(a, b));
                     if (Array.IndexOf(X18GlobalPending, k) >= 0) { pend += k + "=" + b + " (Leo " + a + ") "; if (b == null || (bool)b != true) d += k + " changed before Leo decided; "; continue; }
@@ -157,6 +158,7 @@ namespace TarkovCrosshair.Tests
                 }
                 GlobalSettings cd = GlobalSettings.CreateDefault();
                 if (cd.Autostart || cd.GrenadeHideOn || new GlobalSettings().Autostart || new GlobalSettings().GrenadeHideOn) d += "autostart/grenade not off; ";
+                if (cd.OnlyWhenGameFocused || new GlobalSettings().OnlyWhenGameFocused || first.OnlyWhenGameFocused) d += "only-when-focused not off (X25); ";
                 Check("X18-3 fresh-install globals = Leo's 21 Nov file (incl. 1800×1440 5:4 stretched FOV 75, 开机自启 off, 丢雷隐藏 off) except 调参 base / monitor / first-run values", d.Length == 0, d);
             }
         }

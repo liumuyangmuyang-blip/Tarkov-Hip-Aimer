@@ -1037,11 +1037,11 @@ namespace TarkovCrosshair
             guideBold = null;
             GuidePage page = null;
             Button open = Btn("打开说明文件", delegate { OpenGuideFile(); });
-            Tip(open, "用记事本打开启动程序旁边的「" + GuideFileName + "」（和这一页内容一样）");
+            Tip(open, "用记事本打开启动程序旁边的「" + AppLayout.GuideFileName + "」（和这一页内容一样）");
             Button toc = null;
             toc = Btn("目录 ▾", delegate { if (page != null) page.ShowTocMenu(toc); });
             Tip(toc, "跳到某一节");
-            Label note = Lbl("和文件夹里的「" + GuideFileName + "」内容一样。");
+            Label note = Lbl("和文件夹里的「" + AppLayout.GuideFileName + "」内容一样。");
             note.ForeColor = SystemColors.GrayText;
             page = new GuidePage(GuideText.Text, k, open, toc, note);
             return page;
@@ -1050,18 +1050,13 @@ namespace TarkovCrosshair
         /// <summary>Opens 「说明 README.txt」 next to the launcher (SettingsIO.UserDir); README.txt as a fallback name.</summary>
         private void OpenGuideFile()
         {
-            string dir;
-            // v5.0.2 (W19): 说明 README.txt is next to the exe, not in 数据 Data
-            try { dir = SettingsIO.TopDir(); } catch (Exception) { dir = AppDomain.CurrentDomain.BaseDirectory; }
+            // v5.3 (X23, X24 folder layout): the guide file is AppLayout.GuidePath()
             string path = null;
-            foreach (string n in new string[] { GuideFileName, "README.txt" })
-            {
-                try { string p = Path.Combine(dir, n); if (File.Exists(p)) { path = p; break; } }
-                catch (Exception) { }
-            }
+            try { string p = AppLayout.GuidePath(); if (File.Exists(p)) path = p; }
+            catch (Exception) { }
             if (path == null)
             {
-                Say("没找到「" + GuideFileName + "」（应该在启动程序旁边）。这一页就是同样的内容。");
+                Say("没找到「" + AppLayout.GuideFileName + "」（应该在启动程序旁边）。这一页就是同样的内容。");
                 return;
             }
             try { Process.Start(path); }

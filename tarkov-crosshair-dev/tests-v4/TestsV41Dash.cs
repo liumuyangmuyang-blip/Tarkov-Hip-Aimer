@@ -43,7 +43,7 @@ namespace TarkovCrosshair.Tests
                 if (s.IndexOf('%') >= 0) ok = false;
             // the real engine: hold Q, the row reads 左侧身（过渡中） first and 左侧身 once LeanMs has passed; release, back to 居中
             GlobalSettings g = GlobalSettings.CreateDefault();
-            Profile p = g.Active;
+            Profile p = Profile.CreateLeoDefaultV52("d"); /* X21 (Leo 30 Nov 2026): the built-in default changed; this pins the v5.2 one (v5.2 slot) */
             MotionEngine e = new MotionEngine();
             InputState q = new InputState(); q.LeanL = true;
             double dt = 1.0 / 144, t = 0;

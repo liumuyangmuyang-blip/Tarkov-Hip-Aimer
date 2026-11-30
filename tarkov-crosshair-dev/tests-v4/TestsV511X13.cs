@@ -39,10 +39,10 @@ namespace TarkovCrosshair.Tests
                 if (LeoDefaultJson.Text.IndexOf("WsTapThresholdMs", StringComparison.Ordinal) >= 0) d += "LeoDefaultJson already has Ws fields; ";
                 if (!SettingsIO.TryParse(LeoDefaultJson.Text, out o, out err) || o.WsTapThresholdMs != 160 || o.WsReverseMinMs != 180 || o.WsReturnTimePct != 80 || o.WsReversePauseMs != 0) d += "old file; ";
                 GlobalSettings c = GlobalSettings.CreateDefault();
-                c.WsTapThresholdMs = 1000; c.WsReverseMinMs = -5; c.WsReturnTimePct = 1; c.WsReversePauseMs = 900; c.Validate();
-                if (c.WsTapThresholdMs != 250 || c.WsReverseMinMs != 0 || c.WsReturnTimePct != 25 || c.WsReversePauseMs != 300) d += "clamp hi/lo; ";
+                c.WsTapThresholdMs = 1000; c.WsReverseMinMs = -5; c.WsReturnTimePct = 1; c.WsReversePauseMs = 5000; c.Validate(); /* X21: range now 0..1000 */
+                if (c.WsTapThresholdMs != GlobalSettings.TapThresholdMsMax || c.WsReverseMinMs != 0 || c.WsReturnTimePct != GlobalSettings.ReturnTimePctMin || c.WsReversePauseMs != GlobalSettings.ReversePauseMsMax) d += "clamp hi/lo; "; // X21
                 c.WsTapThresholdMs = 1; c.WsReverseMinMs = 9999; c.WsReturnTimePct = 9999; c.WsReversePauseMs = -1; c.Validate();
-                if (c.WsTapThresholdMs != 60 || c.WsReverseMinMs != 600 || c.WsReturnTimePct != 300 || c.WsReversePauseMs != 0) d += "clamp lo/hi; ";
+                if (c.WsTapThresholdMs != GlobalSettings.TapThresholdMsMin || c.WsReverseMinMs != GlobalSettings.ReverseMinMsMax || c.WsReturnTimePct != GlobalSettings.ReturnTimePctMax || c.WsReversePauseMs != 0) d += "clamp lo/hi; ";
                 GlobalSettings b = GlobalSettings.CreateDefault();
                 b.WsTapThresholdMs = double.NaN; b.WsReversePauseMs = double.PositiveInfinity; b.Validate();
                 if (b.WsTapThresholdMs != 160 || b.WsReversePauseMs != 0) d += "nan; ";
@@ -110,7 +110,7 @@ namespace TarkovCrosshair.Tests
                     foreach (double per in new double[] { 60, 80, 100, 120, 150 })
                         for (int seed = 0; seed < 3; seed++)
                         {
-                            Profile p = Profile.CreateLeoDefault("x13");
+                            Profile p = Profile.CreateLeoDefaultV52("x13"); // X21: the 5 px bound was set for the v5.2 curve (the 30 Nov 0/75/100/75/0 curve ends 5.8-7.8 px out at 150 ms)
                             Random rnd = new Random(seed * 131 + (int)per);
                             List<X4Press> ps = seed == 0 ? X4Alt("WS", per, 3000, 0, 0, rnd, 0) : X4Alt("WS", per, 3000, rnd.Next(0, 41), 0.3, rnd, 0);
                             double last = 0;

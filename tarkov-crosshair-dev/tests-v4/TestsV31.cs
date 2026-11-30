@@ -191,7 +191,7 @@ namespace TarkovCrosshair.Tests
         /// <summary>v5.0: fx's active profile gets the V50Expected values; its name and saved snapshot stay.</summary>
         static void V50Apply(GlobalSettings fx)
         {
-            Profile a = fx.Active; Profile v = V50Expected();
+            Profile a = fx.Active; Profile v = Profile.CreateLeoDefault(a.Name); // X21 (Leo 30 Nov 2026): the built-in profile = 最新推荐 (pinned field by field by X21-2)
             v.Name = a.Name; v.SavedDefault = a.SavedDefault; v.SavedDefaultAt = a.SavedDefaultAt;
             fx.Profiles[fx.Profiles.IndexOf(a)] = v;
         }
@@ -204,6 +204,8 @@ namespace TarkovCrosshair.Tests
             V50Apply(fx); // v5.0: the built-in profile values come from Leo's v5 file (globals still = the 27 Oct file)
             fx.Keys.Boost = 6; fx.Keys.BoostMods = 0; // v5.1.1 (X5, Leo 21 Nov 2026): fresh install 强化 = 鼠标侧键2 (v5.1: Ctrl+T)
             fx.Autostart = false; // Leo 21 Nov 2026 tuned default: fresh install autostart off
+            fx.OnlyWhenGameFocused = false; // v5.3 (X25, Leo 30 Nov 2026): fresh install 只在游戏前台显示 off (the crosshair always shows)
+            fx.AppVersion = GlobalSettings.CurrentAppVersion; // v5.3 (X21b): a fresh file records the version that wrote it
 
             GlobalSettings raw = GlobalSettings.CreateDefault();
             GlobalSettings val = GlobalSettings.CreateDefault(); val.Validate();
@@ -214,7 +216,7 @@ namespace TarkovCrosshair.Tests
                 d1.Count == 0 && n1 > 120, n1 + " values compared, differences: " + DiffStr(d1));
             Check("H1 same after Validate (what a fresh install writes)", d2.Count == 0 && n2 > 120, n2 + " values, differences: " + DiffStr(d2));
             Check("H1 HandCustom: 8 items = Leo's v5 file (A, D, Q, E custom), in the built-in (raw + validated) and in the expected fixture",
-                HandStr(raw.Active) == HandStr(V50Expected()) && HandStr(val.Active) == HandStr(V50Expected()) && HandStr(fx.Active) == HandStr(V50Expected()),
+                HandStr(raw.Active) == HandStr(Profile.CreateLeoDefault("h")) && HandStr(val.Active) == HandStr(Profile.CreateLeoDefault("h")) && HandStr(fx.Active) == HandStr(Profile.CreateLeoDefault("h")),
                 "raw=" + HandStr(raw.Active) + " val=" + HandStr(val.Active) + " fixture=" + HandStr(fx.Active));
             Check("H1 built-in has no saved snapshot; globals ResGameW 1920", raw.Active.SavedDefault == null && raw.Active.SavedDefaultAt == null && raw.ResGameW == 1920,
                 "ResGameW=" + F(raw.ResGameW));
@@ -231,7 +233,7 @@ namespace TarkovCrosshair.Tests
             List<string> d3 = new List<string>(); int n3 = 0;
             DeepEq(loaded, fx, "$", d3, ref n3);
             DeepEq(reread, fx, "$", d3, ref n3);
-            bool la = HandStr(loaded.Active) == HandStr(V50Expected()) && HandStr(reread.Active) == HandStr(V50Expected());
+            bool la = HandStr(loaded.Active) == HandStr(Profile.CreateLeoDefault("h")) && HandStr(reread.Active) == HandStr(Profile.CreateLeoDefault("h"));
             try { File.Delete(path); Directory.Delete(dir); } catch (Exception) { }
             Check("H1 SettingsIO.Load with no settings.json (written + re-read) == the fixture", d3.Count == 0 && la, "differences: " + DiffStr(d3) + " handAuto=" + la);
 
@@ -247,7 +249,7 @@ namespace TarkovCrosshair.Tests
             DeepEq(r.SavedDefault, fx.Active.SavedDefault, "$.Saved", d5, ref n5);
             bool kept = r.Name == "Leo默认" && r.SavedDefault != null && r.SavedDefaultAt == fx.Active.SavedDefaultAt && g.Active == r;
             Check("H1 恢复到内置默认 -> every value = Leo's v5 file, HandCustom as in it, name + 「我存的默认」 snapshot kept",
-                d4.Count == 0 && d5.Count == 0 && HandStr(r) == HandStr(V50Expected()) && kept, "differences: " + DiffStr(d4) + " snapshot diffs: " + DiffStr(d5) + " hand=" + HandStr(r) + " kept=" + kept);
+                d4.Count == 0 && d5.Count == 0 && HandStr(r) == HandStr(Profile.CreateLeoDefault("h")) && kept, "differences: " + DiffStr(d4) + " snapshot diffs: " + DiffStr(d5) + " hand=" + HandStr(r) + " kept=" + kept);
         }
 
         // ---------------- 3.2 upgrade: all 自动 == v3.0 mirror ----------------
@@ -518,7 +520,7 @@ namespace TarkovCrosshair.Tests
                 eq && indep && after, "equal=" + eq + " noSharedRefs=" + indep + " originalUntouched=" + after);
 
             // CreateBlank all 自动
-            Check("H4 CreateBlank / new Profile() / old built-in: HandCustom 8 × 自动; v5.0 CreateLeoDefault = Leo's v5 file items", AllAuto(Profile.CreateBlank("b")) && HandStr(Profile.CreateLeoDefault("l")) == HandStr(V50Expected()) && AllAuto(Profile.CreateLeoDefaultLegacy("l")) && AllAuto(new Profile()),
+            Check("H4 CreateBlank / new Profile() / old built-in: HandCustom 8 × 自动; v5.0 CreateLeoDefault = Leo's v5 file items", AllAuto(Profile.CreateBlank("b")) && HandStr(Profile.CreateLeoDefaultV52("l")) == HandStr(V50Expected()) && AllAuto(Profile.CreateLeoDefaultLegacy("l")) && AllAuto(new Profile()),
                 "blank=" + HandStr(Profile.CreateBlank("b")) + " leo=" + HandStr(Profile.CreateLeoDefault("l")));
 
             // Validate: null / short / long lists, null items, clamps, NaN / ∞

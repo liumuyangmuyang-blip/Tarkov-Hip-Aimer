@@ -82,11 +82,103 @@ namespace TarkovCrosshair
             Wide(box, g);
             Wide(box, Note("怎么调：站着不动，侧身开枪，把偏移调到准星差不多盖住弹孔就行。", 520));
             Wide(box, Note("侧身时再移动：侧身偏移和移动偏移直接相加，不用另外调。", 520));
+            // X22 (Leo 30 Nov 2026) 侧头加速曲线: the main view keeps only this switch; the curve itself is 高级设置 only.
+            CheckBox leanCurveOn = Check("侧头加速曲线", delegate { return Cur.LeanCurveOn; },
+                delegate(bool v) { if (v == Cur.LeanCurveOn) return; Cur.LeanCurveOn = v; BeginInvoke((Action)RefreshValues); });
+            Tip(leanCurveOn, "勾上 = 侧身（进、出、Q 换 E）按「侧身曲线」走；不勾 = 原来的过渡时间");
+            Wide(box, leanCurveOn);
+            Label leanCurveHint = Note("侧身曲线（总时长和 5 个速度点）在顶部「高级设置」里；默认就是推荐方案。", 520);
+            refreshers.Add(delegate { leanCurveHint.Visible = !Advanced; });
+            Wide(box, leanCurveHint);
+            // X25 (Leo 30 Nov 2026) 「侧头短按和换向」: the movement 短按 / 换向 rule for Q / E; the numbers are 高级设置 only
+            CheckBox leanTapRev = Check(LeanTapRevLabel, delegate { return Cur.LeanTapRevOn; },
+                delegate(bool v) { if (v == Cur.LeanTapRevOn) return; Cur.LeanTapRevOn = v; BeginInvoke((Action)RefreshValues); });
+            Tip(leanTapRev, LeanTapRevTip);
+            Wide(box, leanTapRev);
             Section gb = Group("侧身偏移", box);
+            Section gc = BuildLeanCurve();
+            AdvOnly(gc); // X22: the lean curve editor is 高级设置 only
+            Section gt = BuildLeanTapRev();
+            AdvOnly(gt); // X25
             Section gs = BuildStandLean();
-            TableLayoutPanel root = HeldStack(gb, gs, gm);
+            TableLayoutPanel root = HeldStack(gb, gc, gt, gs, gm);
             ReleaseHeldOnShow(root); // v5.1.1 (P3): held through the first fill, one layout pass on the first show
             return root;
+        }
+
+        /// <summary>X25: the 「侧头短按和换向」 switch of the 侧身 page normal view and its one-line tooltip.</summary>
+        public const string LeanTapRevLabel = "侧头短按和换向";
+        public const string LeanTapRevTip = "勾上（默认）= 轻点 Q / E 只侧一点就回来；Q 换 E 时先回中间再侧到另一边（和移动的短按、换向一样）。不勾 = 原来的侧身。";
+
+        /// <summary>X25 (Leo 30 Nov 2026) 「侧头短按和换向」 (高级设置 only): the four lean tunables, same ranges as the movement ones,
+        /// greyed while the switch is off.</summary>
+        private Section BuildLeanTapRev()
+        {
+            Func<bool> enabled = delegate { return Cur.LeanTapRevOn; };
+            CheckBox on = Check("启用", enabled, delegate(bool v) { if (v == Cur.LeanTapRevOn) return; Cur.LeanTapRevOn = v; BeginInvoke((Action)RefreshValues); });
+            TableLayoutPanel t = HeldGrid(3);
+            Row(t, Lbl("短按阈值"),
+                Line(Num(GlobalSettings.TapThresholdMsMin, GlobalSettings.TapThresholdMsMax, 10, 0, delegate { return Cur.LeanTapThresholdMs; }, delegate(double v) { Cur.LeanTapThresholdMs = v; }), Unit("ms")),
+                Hint("按住 Q / E 比这短算短按（默认 200）", 260));
+            Row(t, Lbl("换向最短时间"),
+                Line(Num(GlobalSettings.ReverseMinMsMin, GlobalSettings.ReverseMinMsMax, 10, 0, delegate { return Cur.LeanReverseMinMs; }, delegate(double v) { Cur.LeanReverseMinMs = v; }), Unit("ms")),
+                Hint("Q 换 E：先回中间再侧过去，最少这么久（默认 250）", 260));
+            Row(t, Lbl("回程时间"),
+                Line(Num(GlobalSettings.ReturnTimePctMin, GlobalSettings.ReturnTimePctMax, 5, 0, delegate { return Cur.LeanReturnTimePct; }, delegate(double v) { Cur.LeanReturnTimePct = v; }), Unit("%")),
+                Hint("回中间用侧出去时间的多少（默认 100）", 260));
+            Row(t, Lbl("换向停顿"),
+                Line(Num(GlobalSettings.ReversePauseMsMin, GlobalSettings.ReversePauseMsMax, 10, 0, delegate { return Cur.LeanReversePauseMs; }, delegate(double v) { Cur.LeanReversePauseMs = v; }), Unit("ms")),
+                Hint("Q 换 E 时在中间停多久（默认 0）", 260));
+            Button def = Btn("恢复默认", delegate
+            {
+                Cur.LeanTapThresholdMs = LeanTapRev.DefaultTapMs; Cur.LeanReverseMinMs = LeanTapRev.DefaultReverseMinMs;
+                Cur.LeanReturnTimePct = LeanTapRev.DefaultReturnPct; Cur.LeanReversePauseMs = LeanTapRev.DefaultPauseMs;
+                RefreshValues();
+                app.Changed();
+            });
+            TableLayoutPanel box = HeldGrid(1);
+            Wide(box, on);
+            Wide(box, t);
+            Wide(box, def);
+            Wide(box, Note("和「移动」页的短按、换向一样：轻点 Q / E 只侧一点，按原路回来；Q 直接换 E 时先回到中间（可以停一下），再侧到另一边。按住侧满再松开和原来一样。不勾「启用」= 原来的侧身。侧身曲线开不开都行，站立侧身和换手也一样跟着。", 520));
+            EnableWhen(enabled, t, def);
+            return Group("侧头短按和换向", box);
+        }
+
+        /// <summary>X22 (Leo 30 Nov 2026) 「侧身曲线」 (高级设置 only): 启用, 总时长, the 移动曲线 editor and 5 speed boxes for the lean, and
+        /// 「和移动曲线一样」 (copies the A/D 移动曲线). Greyed while 启用 is off.</summary>
+        private Section BuildLeanCurve()
+        {
+            Func<bool> enabled = delegate { return Cur.LeanCurveOn; };
+            CheckBox on = Check("启用", enabled, delegate(bool v) { if (v == Cur.LeanCurveOn) return; Cur.LeanCurveOn = v; BeginInvoke((Action)RefreshValues); });
+            NumericUpDown ms = Num(LeanCurve.MinMs, LeanCurve.MaxMs, 10, 0, delegate { return Cur.LeanCurveMs; }, delegate(double v) { Cur.LeanCurveMs = v; });
+            CurveEditor ed = new CurveEditor();
+            ed.Curve = delegate { return Cur.CurveAD; }; // only for the editor's fallback; the speeds come from SpeedsOf
+            ed.SpeedsOf = delegate { return Cur.LeanCurveSpeeds; };
+            ed.ShowPosition = true;
+            ed.Size = new Size(F(300), F(120));
+            ed.Margin = P(3, 4, 3, 4);
+            refreshers.Add(ed.Invalidate);
+            Button same = Btn("和移动曲线一样", delegate
+            {
+                MoveCurve c = Cur.CurveAD;
+                if (c == null || c.Speeds == null) return;
+                Cur.LeanCurveMs = Clamp.D(c.DurationMs, LeanCurve.MinMs, LeanCurve.MaxMs, LeanCurve.DefaultMs);
+                Cur.LeanCurveSpeeds = (double[])c.Speeds.Clone();
+                RefreshValues();
+                app.Changed();
+            });
+            Tip(same, "把左右 A/D 移动曲线的总时长和 5 个速度点复制过来");
+            TableLayoutPanel box = HeldGrid(1);
+            Wide(box, Line(on, Lbl("总时长"), ms, Unit("ms")));
+            Wide(box, ed);
+            Action syncBoxes = SpeedBoxes(box, delegate { return Cur.LeanCurveSpeeds; }, ed, delegate { }, enabled);
+            ed.PointChanged += delegate(int i) { syncBoxes(); app.Changed(); };
+            Wide(box, same);
+            Wide(box, Note("勾上「启用」后，侧身进、出和 Q 换 E 都按这条曲线走：从不侧身到侧满正好用总时长（Q 直接换到 E 也是一个总时长）。不勾 = 用上面的过渡时间，和原来完全一样。", 520));
+            Wide(box, Note("可以拖曲线上的 5 个点，或直接改下面 5 个格子（0 / 25 / 50 / 75 / 100 % 时的速度）。实线 = 速度，虚线 = 位置。", 520));
+            EnableWhen(enabled, ms, ed, same);
+            return Group("侧身曲线", box);
         }
 
         /// <summary>X14 (Leo 21 Nov 2026) 「站立不动时的侧身（可选）」: 和移动时一样 (default on) or own Q/E numbers for leaning with no

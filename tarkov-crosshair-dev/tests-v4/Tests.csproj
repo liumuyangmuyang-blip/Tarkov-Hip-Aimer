@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="../../tarkov-crosshair-v4/src/Settings.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/LeoDefaultJson.cs" />
+    <Compile Include="../../tarkov-crosshair-v4/src/LeoDefaultV52Json.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Motion.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/MotionCurve.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/InputResolver.cs" />
@@ -139,6 +140,22 @@
     <!-- v5.1.1 (X12, Leo 21 Nov 2026): recoil rises from the current point; W/S use the A/D tap / reversal logic -->
     <Compile Include="TestsV511X12.cs" />
     <Compile Include="TestsV511X13.cs" />
+    <Compile Include="TestsV53X19.cs" />
+    <Compile Include="TestsV53X19b.cs" />
+    <Compile Include="TestsV53X21.cs" />
+    <Compile Include="TestsV53X21b.cs" />
+    <Compile Include="../../tarkov-crosshair-v4/src/LeanCurve.cs" />
+    <Compile Include="TestsV53X22.cs" />
+    <!-- v5.3 (X24, Leo 30 Nov 2026): app folder layout (指南 Guide.txt, 设置数据 Settings, 其他 Other) -->
+    <Compile Include="../../tarkov-crosshair-v4/src/AppLayout.cs" />
+    <Compile Include="TestsV53X24.cs" />
+    <!-- v5.3 (X25, Leo 30 Nov 2026): 短按和换向 / 侧头短按和换向 switches, 只在游戏前台显示 off, 最新推荐 = Leo's final file -->
+    <Compile Include="TestsV53X25.cs" />
+    <!-- v5.3 (X23, Leo 30 Nov 2026): page files follow the X24 folder layout (guide file, crash-log folder, GPU-log tip) -->
+    <Compile Include="TestsV53X23.cs" />
+    <!-- v5.3 (X26, Leo 30 Nov 2026): 更新公告 (once per version, deferred while the game is in front, noticeSeen in net-prefs.json) -->
+    <Compile Include="../../tarkov-crosshair-v4/src/UpdateNotice.cs" />
+    <Compile Include="TestsV53X26.cs" />
     <!-- v5.1.1 (X14, Leo 21 Nov 2026): 站立侧身 (lean with no move key) StandLeanQ/E + 换手, 和移动时一样 default on -->
     <Compile Include="TestsV511X14.cs" />
     <!-- v5.1.1 (X16, Leo 21 Nov 2026): 跳跃 触发方式 按下时触发 (default, golden hashes) / 松开时触发 -->
@@ -168,6 +185,7 @@
     <Compile Include="../../tarkov-crosshair-v4/src/Net.UpdateInstall.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Net.Feedback.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Net.Usage.cs" />
+    <Compile Include="../../tarkov-crosshair-v4/src/UsageSnapshot.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Net.Scrub.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Net.Mail.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Net.CrashStore.cs" />

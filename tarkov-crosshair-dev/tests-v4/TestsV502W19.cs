@@ -34,7 +34,7 @@ namespace TarkovCrosshair.Tests
                 string root = W19Root();
                 string note;
                 string d = SettingsIO.DataDirFor(root, SettingsIO.UserDirFor(root, noBat, null), out note);
-                bool made = d == Path.Combine(root, "数据 Data") && Directory.Exists(d);
+                bool made = d == Path.Combine(root, SettingsIO.DataFolderName) && Directory.Exists(d);
                 bool topEmpty = Directory.GetFiles(root).Length == 0 && Directory.GetDirectories(root).Length == 1;
                 bool dataEmpty = Directory.GetFiles(d).Length == 0; // the write probe is removed
                 // a second start: same folder, still nothing at the top level
@@ -47,7 +47,7 @@ namespace TarkovCrosshair.Tests
             // W19-2 migration from the exe-folder layout (old files next to the exe)
             {
                 string root = W19Root();
-                string[] ours = { "settings.json", "crash.log", "crash.old.log", "shade-settings.json", "shade-recovery.json",
+                string[] ours = { "settings.json", /* X21b: crash logs are AppLayout's (其他 Other) */ "shade-settings.json", "shade-recovery.json",
                     "shade-recovery.json.bak", "shade-recovery.bad-20261101-101010.json", "shade-engine.lock", "filter-prefs.json",
                     "net-prefs.json", "settings.before-import-20261101-101010.json", "settings.json.tmp", "filter-prefs.json.bad",
                     "ui-advanced.txt" };
@@ -64,7 +64,7 @@ namespace TarkovCrosshair.Tests
                     if (!File.Exists(Path.Combine(d, n))) allCopied = false;
                     if (File.Exists(Path.Combine(root, n)) || !File.Exists(Path.Combine(root, n + ".old"))) allRenamed = false;
                 }
-                bool content = File.ReadAllText(Path.Combine(d, "crash.log")) == "old crash.log"
+                bool content = File.ReadAllText(Path.Combine(d, "shade-settings.json")) == "old shade-settings.json" /* X21b */
                     && SettingsIO.LooksLikeCrosshairSettings(File.ReadAllText(Path.Combine(d, "settings.json")));
                 bool foreignKept = true;
                 foreach (string n in foreign) if (!File.Exists(Path.Combine(root, n)) || File.Exists(Path.Combine(d, n))) foreignKept = false;
@@ -74,7 +74,7 @@ namespace TarkovCrosshair.Tests
                 SettingsIO.DataDirFor(root, root, out note2);
                 bool noOldInData = !File.Exists(Path.Combine(d, "settings.json.old"));
                 Check("W19-2 migration (exe-folder layout): every runtime file copied into 「数据 Data」, old one renamed <name>.old; unrelated files, *.tmp/*.bad of others and 准星样式 stay",
-                    d == Path.Combine(root, "数据 Data") && allCopied && allRenamed && content && foreignKept && crossKept && note != null && note2 == null && noOldInData,
+                    d == Path.Combine(root, SettingsIO.DataFolderName) && allCopied && allRenamed && content && foreignKept && crossKept && note != null && note2 == null && noOldInData,
                     "copied=" + allCopied + " renamed=" + allRenamed + " content=" + content + " foreign=" + foreignKept + " cross=" + crossKept + " note=" + note + " note2=" + note2);
             }
 
@@ -90,7 +90,7 @@ namespace TarkovCrosshair.Tests
                 string oldDir = SettingsIO.UserDirFor(app, File.Exists);
                 string note;
                 string d = SettingsIO.DataDirFor(app, oldDir, out note);
-                bool where = oldDir == root && d == Path.Combine(app, "数据 Data");
+                bool where = oldDir == root && d == Path.Combine(app, SettingsIO.DataFolderName);
                 bool moved = File.Exists(Path.Combine(d, "settings.json")) && File.Exists(Path.Combine(d, "filter-prefs.json"))
                     && File.Exists(Path.Combine(root, "settings.json.old")) && !File.Exists(Path.Combine(root, "settings.json"));
                 bool batKept = File.Exists(Path.Combine(root, "启动 Start-HipAimer.bat")) && Directory.Exists(Path.Combine(root, "准星样式 Crosshairs"));
@@ -108,7 +108,7 @@ namespace TarkovCrosshair.Tests
                 string root = W19Root();
                 File.WriteAllText(Path.Combine(root, "settings.json"), W19Settings());
                 // a FILE named 「数据 Data」 blocks the folder on every OS (chmod is not honoured for root / on Windows)
-                File.WriteAllText(Path.Combine(root, "数据 Data"), "x");
+                File.WriteAllText(Path.Combine(root, SettingsIO.DataFolderName), "x");
                 string note;
                 string d = SettingsIO.DataDirFor(root, root, out note);
                 bool fb = d == root && File.Exists(Path.Combine(root, "settings.json")) && !File.Exists(Path.Combine(root, "settings.json.old")) && note != null;
@@ -142,7 +142,7 @@ namespace TarkovCrosshair.Tests
                 string c = SettingsIO.CrosshairDir();
                 bool top = c == Path.Combine(SettingsIO.TopDir(), SettingsIO.CrosshairFolderName) && c.IndexOf(SettingsIO.DataFolderName, StringComparison.Ordinal) < 0;
                 Check("W19-5 「准星样式 Crosshairs」 stays at the top level (not under 「数据 Data」); folder name 「数据 Data」",
-                    top && SettingsIO.DataFolderName == "数据 Data", c);
+                    top && SettingsIO.DataFolderName == "设置数据 Settings" /* X21b */, c);
             }
 
             // W19-6 import picker: an old folder's settings.json at the top level, in 数据 Data, or in <pkg>\程序 app\数据 Data
@@ -150,14 +150,14 @@ namespace TarkovCrosshair.Tests
                 string root = W19Root();
                 string top = Path.Combine(root, "old1"); Directory.CreateDirectory(top);
                 File.WriteAllText(Path.Combine(top, "settings.json"), W19Settings());
-                string inData = Path.Combine(root, "old2"); Directory.CreateDirectory(Path.Combine(inData, "数据 Data"));
-                File.WriteAllText(Path.Combine(inData, "数据 Data", "settings.json"), W19Settings());
+                string inData = Path.Combine(root, "old2"); Directory.CreateDirectory(Path.Combine(inData, SettingsIO.DataFolderName));
+                File.WriteAllText(Path.Combine(inData, SettingsIO.DataFolderName, "settings.json"), W19Settings());
                 File.WriteAllText(Path.Combine(inData, "settings.json.old"), W19Settings());
-                string pkgParent = Path.Combine(root, "old3"); string pkgData = Path.Combine(pkgParent, "TarkovHipAimer", "程序 app", "数据 Data");
+                string pkgParent = Path.Combine(root, "old3"); string pkgData = Path.Combine(pkgParent, "TarkovHipAimer", "程序 app", SettingsIO.DataFolderName);
                 Directory.CreateDirectory(pkgData);
                 File.WriteAllText(Path.Combine(pkgData, "settings.json"), W19Settings());
                 string a = SettingsIO.FindLegacyFile(top), b = SettingsIO.FindLegacyFile(inData), c = SettingsIO.FindLegacyFile(pkgParent);
-                bool ok = a == Path.Combine(top, "settings.json") && b == Path.Combine(inData, "数据 Data", "settings.json")
+                bool ok = a == Path.Combine(top, "settings.json") && b == Path.Combine(inData, SettingsIO.DataFolderName, "settings.json")
                     && c == Path.Combine(pkgData, "settings.json");
                 Check("W19-6 import picker finds settings.json in an old folder (top level), in its 「数据 Data」 and in <unzipped>\\<pkg>\\程序 app\\数据 Data",
                     ok, "a=" + a + " b=" + b + " c=" + c);

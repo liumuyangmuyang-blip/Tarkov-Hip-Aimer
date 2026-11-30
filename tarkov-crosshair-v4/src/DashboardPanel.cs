@@ -727,8 +727,9 @@ namespace TarkovCrosshair
         private static long CurveSig(long h, MoveCurve c)
         {
             if (c == null) return unchecked(h * 31 + 7);
-            h = Mix(h, c.DurationMs);
-            if (c.Speeds != null) for (int i = 0; i < c.Speeds.Length; i++) h = Mix(h, c.Speeds[i]);
+            h = Mix(h, c.EffMs); // X21: what the engine uses
+            double[] sp = c.EffSpeeds;
+            if (sp != null) for (int i = 0; i < sp.Length; i++) h = Mix(h, sp[i]);
             return h;
         }
 
@@ -1836,12 +1837,12 @@ namespace TarkovCrosshair
             for (int a = 1; a >= 0; a--)
             {
                 MoveCurve c = a == 0 ? p.CurveAD : p.CurveWS;
-                if (c == null || c.Speeds == null) continue;
+                if (c == null || c.EffSpeeds == null) continue;
                 PointF[] pts = new PointF[33]; // static layer only (rebuilt when the curves change)
                 for (int k = 0; k <= 32; k++)
                 {
                     double u = k / 32.0, v = 0;
-                    try { v = MotionCurve.Progress(c.Speeds, u); } catch (Exception) { v = u; }
+                    try { v = MotionCurve.Progress(c.EffSpeeds, u); } catch (Exception) { v = u; }
                     pts[k] = new PointF(pr.X + (float)(u * pr.Width), pr.Bottom - (float)(Math.Max(0, Math.Min(1.05, v)) * pr.Height));
                 }
                 sg.DrawLines(a == 0 ? pCurveX : pCurveY, pts);

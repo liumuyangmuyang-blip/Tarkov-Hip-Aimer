@@ -614,6 +614,7 @@ namespace TarkovCrosshair.Tests
                         if (prop.Name == "Style") continue; // v4.0 准星样式: defaults on both sides
                         if (prop.Name.StartsWith("MouseLag")) continue; // v4.1 鼠标滞后: defaults on both sides
                         if (prop.Name.StartsWith("StandLean")) continue; // v5.1.1 (X14, Leo 21 Nov 2026) 站立侧身: defaults on both sides
+                        if (prop.Name == "TapRevOn" || prop.Name.StartsWith("LeanTap") || prop.Name.StartsWith("LeanRe")) continue; // v5.3 (X25) 短按和换向 switches + lean tunables: defaults on both sides
                         CountSame(prop.Value, b.RootElement.GetProperty(prop.Name), prop.Name, ref same, ref total, ref sameList);
                     }
                 Check("C6 fixture sanity: the tuned v2.3 M4 differs from the built-in 「Leo默认」 in (nearly) every value; diagonals recomputed; renamed 「Leo默认」",
@@ -661,7 +662,7 @@ namespace TarkovCrosshair.Tests
                             foreach (JsonProperty k in d.RootElement.GetProperty("Keys").EnumerateObject())
                                 if (Array.IndexOf(RemovedKeys, k.Name) < 0) { if (k.Value.GetInt32() == 5) used5 = true; if (k.Value.GetInt32() == 6) used6 = true; }
                             fine = fine && g.Keys.HandSwitch == 5 && g.HandEnabled == !used5 && g.HandMode == "toggle";
-                            fine = fine && g.Keys.Boost == 6 && g.BoostEnabled == !used6 && g.OnlyWhenGameFocused && g.GameWindowTitle == GlobalSettings.DefaultGameWindowTitle
+                            fine = fine && g.Keys.Boost == 6 && g.BoostEnabled == !used6 && !g.OnlyWhenGameFocused /* X25: no value in these files -> the new default off */ && g.GameWindowTitle == GlobalSettings.DefaultGameWindowTitle
                                 && !g.Autostart /* Leo 21 Nov 2026 tuned default: these files have no Autostart -> default off */ && g.SplashOnStart;
                             if (name == "settings-v2.1.json") fine = fine && used5 && !g.HandEnabled && g.Keys.FreeLook == 5; // 自由视角 is on side button 1 there
                         }
@@ -690,11 +691,11 @@ namespace TarkovCrosshair.Tests
                     && m.Gradient == "twotone" && m.OuterThickness == 1.8 && !m.CenterDot && m.CenterDotSize == 2 && m.Shape == "cross" && m.CrossLength == 6.5 && m.CrossGap == 5.5 /* Leo 21 Nov 2026 tuned default */ && m.Dashes == 0 && m.GlowPx == 0
                     && m.RotationDeg == 0 && m.HandColorOn && m.HandColor == "#FF9500" && m.HandColor2 == "#000000";
                 double[,] dirs = { { 0, -14.4 }, { 0, 14.4 }, { 97.2, 0 }, { -37.4, 0 }, { 68.7, -10.2 }, { -26.5, -10.2 }, { 68.7, 10.2 }, { -26.5, 10.2 } }; // v5.0: Leo's v5 file 「Leo默认 (旧)」
-                bool mv = m.CurveAD.DurationMs == 430 && m.CurveWS.DurationMs == 430 && Same(m.CurveAD.Speeds, 0, 15, 45, 75, 100) && Same(m.CurveWS.Speeds, 0, 15, 45, 75, 100)
+                bool mv = m.CurveAD.DurationMs == 600 && m.CurveWS.DurationMs == 600 && Same(m.CurveAD.Speeds, 0, 75, 100, 75, 0) && Same(m.CurveWS.Speeds, 0, 75, 100, 75, 0) /* X21: Leo 30 Nov */
                     && m.StandAsZero && m.StandOffsetX == 26.28 && m.StandOffsetY == -25.92; // Leo 21 Nov 2026 tuned default // v5.1.1 (X5, Leo 21 Nov 2026): 站立 point
-                for (int i = 0; i < 8; i++) { double ax, ay; m.DirFromCentre(i, out ax, out ay); if (Math.Round(ax, 1) != dirs[i, 0] || Math.Round(ay, 1) != dirs[i, 1]) mv = false; } // same screen places
-                bool rc = m.RecoilMaxPx == 28.8 && m.RecoilRiseMs == 310 /* Leo 21 Nov 2026 tuned default */ && m.RecoilClickKickPx == 8 && m.RecoilFallMs == 180 && m.RecoilDelayMs == 30 && m.RecoilDriftX == 0;
-                bool ln = Math.Abs(m.LeanQX + 11.016) < 1e-9 && m.LeanQY == -18 && Math.Abs(m.LeanEX - 12.096) < 1e-9 && Math.Abs(m.LeanEY + 16.56) < 1e-9 && m.LeanMs == 350; // Leo 21 Nov 2026 tuned default
+                Profile x21 = Profile.CreateLeoDefaultV52("x"); /* X21: the old screen places are the v5.2 slot now */ for (int i = 0; i < 8; i++) { double ax, ay; x21.DirFromCentre(i, out ax, out ay); if (Math.Round(ax, 1) != dirs[i, 0] || Math.Round(ay, 1) != dirs[i, 1]) mv = false; } // same screen places
+                bool rc = m.RecoilMaxPx == 54.72 /* X25: Leo's final 30 Nov file */ && m.RecoilRiseMs == 500 /* Leo 1 Dec 2026 final */ && m.RecoilClickKickPx == 8 && m.RecoilFallMs == 380 && m.RecoilDelayMs == 30 && m.RecoilDriftX == 0;
+                bool ln = m.LeanQX == -14.4 && m.LeanEX == 14.4 && m.LeanMs == 700 /* X25: Leo's final 30 Nov file */; /* X21: Leo 30 Nov */ // Leo 21 Nov 2026 tuned default
                 bool hd = m.HandSwitchMs == 450 && m.SavedDefault == null && b.CurveAD.IsRecommended && b.CurveWS.IsRecommended && b.HandSwitchMs == 450; // v4.1 (BRUTE40 P1-1): 新建空白配置 = 推荐 curve, not the deleted v2.3 one; v5.0.2 (W18): its times are Leo's (450 ms)
                 JumpSettings js = m.Jump;
                 bool jp = js.Enabled && js.TotalMs == 800 && js.Phases[0].Ms == 200 && js.Phases[1].Ms == 305 && js.Phases[2].Ms == 295
@@ -706,7 +707,7 @@ namespace TarkovCrosshair.Tests
                 KeyBindings k = d.Keys;
                 bool gl = k.Toggle == 0x7B && k.Fire == 1 && k.Ads == 2 && k.FreeLook == 4 && k.HandSwitch == 5 && k.Boost == 6 && k.BoostMods == 0 /* v5.1.1 (X5, Leo 21 Nov 2026): 强化 = 鼠标侧键2 */ && k.LeanLeft == 0x51 && k.LeanRight == 0x45
                     && k.Forward == 0x57 && k.Back == 0x53 && k.Left == 0x41 && k.Right == 0x44 && k.Jump == 0x20 && d.AdsMode == "hold" && d.LeanMode == "hold" && d.HideOnFreeLook
-                    && d.HandEnabled && d.HandMode == "toggle" && d.BoostEnabled && d.OnlyWhenGameFocused && d.GameWindowTitle == "EscapeFromTarkov" && !d.Autostart /* Leo 21 Nov 2026 tuned default: autostart off */
+                    && d.HandEnabled && d.HandMode == "toggle" && d.BoostEnabled && !d.OnlyWhenGameFocused /* X25: always shows by default */ && d.GameWindowTitle == "EscapeFromTarkov" && !d.Autostart /* Leo 21 Nov 2026 tuned default: autostart off */
                     && d.SplashOnStart && d.Enabled && d.Fps == 360 && d.ShowFadeMs == 50 && d.ResBaseH == 1440 && d.ResGameH == 1440 && d.ResBaseW == 2160 && d.ResGameW == 1920
                     && d.Profiles.Count == 1 && d.ActiveProfile == "Leo默认" && m.Name == "Leo默认";
                 string scratch = Environment.GetEnvironmentVariable("KIROCREW_SCRATCH");
@@ -793,6 +794,7 @@ namespace TarkovCrosshair.Tests
             {
                 Profile ex = Example(); ex.RecoilDriftX = 7; ex.StandOffsetX = 3; ex.StandOffsetY = -2;
                 Profile m4 = M4(); m4.Jump.Enabled = false;
+                ex.LeanTapRevOn = false; m4.LeanTapRevOn = false; // X25 侧头短按和换向 is a new feature: off = the lean as before
                 GlobalSettings g = G();
                 GlobalSettings tg = G(); tg.LeanMode = "toggle"; tg.AdsMode = "toggle"; tg.HideOnFreeLook = false;
                 GlobalSettings rg = G(); rg.ResGameW = 1920; rg.ResGameH = 1080; rg.ShowFadeMs = 0; rg.HideFadeMs = 120;

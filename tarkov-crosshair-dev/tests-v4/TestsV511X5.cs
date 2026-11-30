@@ -265,8 +265,8 @@ namespace TarkovCrosshair.Tests
                     || wiz.Contains("UsageConfig") || wiz.Contains("NetStatsConsent") || File.ReadAllText("/home/dev/tarkov-crosshair-v4/src/WizardModel.cs").Contains("NetStatsConsent")) d += "notice / checkbox placement; ";
                 if (prog.Contains("AskStatsIfNeeded(")) d += "question still asked; ";
                 string readme = File.ReadAllText("/home/dev/tarkov-crosshair-v4/说明 README.txt");
-                if (!readme.Contains("默认发送匿名统计") || readme.Contains("默认不用")) d += "README; ";
-                bool faq = false; foreach (FaqText.Entry e in FaqText.Items) if (e.A.Contains("默认发送匿名统计")) faq = true;
+                if (!readme.Contains("为改善功能和使用体验，收集匿名数据。") || readme.Contains("默认不用")) d += "README; "; // v5.3 (Leo 30 Nov 2026: exact privacy text)
+                bool faq = false; foreach (FaqText.Entry e in FaqText.Items) if (e.A == "为改善功能和使用体验，收集匿名数据。") faq = true; // v5.3
                 if (!faq) d += "FAQ; ";
                 GlobalSettings w = GlobalSettings.CreateDefault(); w.NetStatsConsent = false; WizardModel m = new WizardModel(w); m.Apply(w);
                 if (w.NetStatsConsent != false) d += "wizard changed the stats choice; "; // the wizard never touches it

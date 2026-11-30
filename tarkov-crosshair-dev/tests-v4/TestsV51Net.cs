@@ -154,8 +154,7 @@ namespace TarkovCrosshair.Tests
                 bool parse = o != null && o.UsersTotal == 120 && o.Sessions7d == 40 && Math.Abs(o.AvgSessionMin7d - 52.5) < 1e-9 && Math.Abs(o.TotalHours - 1234.5) < 1e-9;
                 OnlineStats old = OnlineStats.Parse("{\"online_now\":1,\"online_24h\":2,\"total_hours\":-5}");
                 parse &= old != null && old.UsersTotal == 0 && old.TotalHours == 0;
-                bool texts = UsageConfig.Notice == "默认发送匿名统计（随机编号、版本号、使用时长），不含个人信息，可在这里关闭。"
-                    && UsageConfig.SafetyLine.Contains("默认开") && !UsageConfig.SafetyLine.Contains("你同意后") && !UsageConfig.SafetyLine.Contains("发送匿名统计、");
+                bool texts = UsageConfig.Notice == "为改善功能和使用体验，收集匿名数据。" && UsageConfig.SafetyLine == "为改善功能和使用体验，收集匿名数据。" && UsageConfig.SettingLabel == "为改善功能和使用体验，收集匿名数据。"; // v5.3 (Leo 30 Nov 2026: exact privacy text)
                 Check("V51-X5 consent (v5.1 opt-out, Leo 21 Nov): never answered = on, no question; 不用 / off = nothing; on = heartbeat; no worker = never asked; crash question whenever the switch is on (R3: no worker needed); settings -> net-prefs mirror; bridge writes the settings fields; /stats v5.1 fields parsed (old reply still reads, negatives = 0)",
                     fresh && no && yes && crash && bridge && parse && texts,
                     "fresh=" + fresh + " no=" + no + " yes=" + yes + " crash=" + crash + " bridge=" + bridge + " parse=" + parse + " texts=" + texts);

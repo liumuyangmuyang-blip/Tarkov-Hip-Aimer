@@ -682,7 +682,7 @@ namespace TarkovCrosshair.Tests
         static void CurveV40()
         {
             Profile p = Profile.CreateLeoDefault("x"); // v5.0.2 (W18, UI-C H1): 推荐 = the built-in 「Leo默认」 curve, 430 ms 0/15/45/75/100
-            bool rec = p.CurveAD.IsRecommended && p.CurveWS.IsRecommended && p.CurveAD.DurationMs == 430 && string.Join(",", p.CurveAD.Speeds) == "0,15,45,75,100";
+            p = Profile.CreateLeoDefaultV52("x"); /* X21: 推荐 (built-in v5.2 curve) = the v5.2 slot */ bool rec = p.CurveAD.IsRecommended && p.CurveWS.IsRecommended && p.CurveAD.DurationMs == 430 && string.Join(",", p.CurveAD.Speeds) == "0,15,45,75,100";
             bool gone = true; foreach (string s in MotionCurve.PresetNames) if (s.Contains("手感") || s.Contains("v2.3") || s.Contains("v3.2")) gone = false;
             p.CurveAD.DurationMs = 100; p.CurveWS.SetPreset(3);
             bool changed = !p.CurveAD.IsRecommended && !p.CurveWS.IsRecommended;
