@@ -148,7 +148,13 @@ namespace TarkovCrosshair.Tests
             public HashSet<int> Pressed = new HashSet<int>();
             public PreviewMode Pm = PreviewMode.Live; public double Speed = 1.0;
             public bool PrevToggle; public InputState Fed; public bool ToggledThisFrame; public bool PrevLive = true, Live = true;
-            public BxRig(GlobalSettings g) { G = g; P = g.Active; }
+            public BxRig(GlobalSettings g)
+            {
+                // 此旧随机模型只验证原有按键，武器和盲射的真实操作另由 fork 专项回归覆盖。
+                g.Keys.WeaponAdsOn = g.Keys.BlindFireAdsOn = false;
+                g.Keys.MagazineCheckBlockSeconds = 0;
+                G = g; P = g.Active;
+            }
 
             public void Frame(double dt)
             {
@@ -358,7 +364,8 @@ namespace TarkovCrosshair.Tests
                     if (edge && !Blocked) Ads = !Ads;
                     // v4.1 (BRUTE40 P2-3): Tab and Esc each cancel on their own press, also while the other is held.
                     if (g.AdsCancelTabEsc && ((i.Cancel && !Prev.Cancel) || (i.Tab && !Prev.Tab) || (i.Esc && !Prev.Esc))) Ads = false;
-                    if (g.AdsCancelSprint && sprint) { AdsCancelled = Ads; Ads = false; }
+                    // 开镜按用户实测区分顺序，侧身仍保留上游组合成立时的取消规则。
+                    if (g.AdsCancelSprint && i.Fwd && i.Shift && !Prev.Shift) { AdsCancelled = Ads; Ads = false; }
                 }
                 else Ads = false;
                 Prev = i;
@@ -658,8 +665,8 @@ namespace TarkovCrosshair.Tests
             bool kept = x.E.AdsToggled && x.E.LeanTarget == -1 && !x.E.LeanCancelled && !x.E.AdsCancelledBySprint;
             x.Frame(0.016);
             bool keptHeld = x.E.AdsToggled && x.E.LeanTarget == -1;
-            // a NEW sprint after the regain still cancels
-            x.Pressed.Remove(BxW); x.Frame(0.016); x.Pressed.Add(BxW); x.Frame(0.016);
+            // 回焦后只有前进时重新按 Shift 才算新的奔跑关镜，保持 Shift 再按 W 不算。
+            x.Pressed.Remove(BxLShift); x.Frame(0.016); x.Pressed.Add(BxLShift); x.Frame(0.016);
             bool newSprint = !x.E.AdsToggled && x.E.LeanTarget == 0 && x.E.LeanCancelled && x.E.AdsCancelledBySprint;
             BxCheck("G1 focus regain with Shift+W held: 开镜 latch + 切换 lean kept, no cancel; a new 冲刺 after it still cancels",
                 before && kept && keptHeld && newSprint, "before=" + before + " kept=" + kept + " held=" + keptHeld + " newSprint=" + newSprint,

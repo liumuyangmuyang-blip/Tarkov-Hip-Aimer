@@ -27,9 +27,9 @@ namespace TarkovCrosshair
             Row(g, "开火", KeyBtn(1), Blank());
             yield return null; // v5.1.1 (X5): one background-build chunk ends here (PageChunks)
 
-            CheckBox adsTab = Check("Tab / Esc 取消开镜", delegate { return G.AdsCancelTabEsc; }, delegate(bool v) { G.AdsCancelTabEsc = v; });
+            CheckBox adsTab = Check("启用取消开镜键", delegate { return G.AdsCancelTabEsc; }, delegate(bool v) { G.AdsCancelTabEsc = v; });
             CheckBox adsSprint = Check("冲刺（Shift+W）取消开镜", delegate { return G.AdsCancelSprint; }, delegate(bool v) { G.AdsCancelSprint = v; });
-            Tip(adsSprint, "只按 Shift（屏息）不算");
+            Tip(adsSprint, "前进时新按下 Shift 才取消；先按住 Shift 屏息再按 W 保留开镜");
             Action adsToggleOnly = delegate { bool t = G.AdsMode == "toggle"; adsTab.Visible = t && Advanced; adsSprint.Visible = t; };
             refreshers.Add(adsToggleOnly);
             Row(g, "开镜", KeyBtn(2), Line(Lbl("开镜方式"), Choice(new string[] { "按住", "点一下切换" }, new string[] { "hold", "toggle" },
@@ -39,6 +39,8 @@ namespace TarkovCrosshair
             Row(g, Blank(), Blank(), Stack(
                 AdvOnly(Check("Alt / Ctrl + 右键不算开镜", delegate { return G.AdsIgnoreAltCtrl; }, delegate(bool v) { G.AdsIgnoreAltCtrl = v; })),
                 adsTab, adsSprint));
+            AddAdsActionRows(g);
+            yield return null;
 
             CheckBox leanSprint = LeanSprintCheck();
             Row(g, "左侧身", KeyBtn(5), Line(Lbl("侧身方式"), LeanModeChoice()));

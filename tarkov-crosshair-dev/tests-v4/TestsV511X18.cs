@@ -143,6 +143,10 @@ namespace TarkovCrosshair.Tests
                 GlobalSettings first;
                 try { first = SettingsIO.Load(Path.Combine(dir, "settings.json"), out msg); } finally { SettingsIO.ScreenProbe = probe; }
                 jd = (JsonObject)JsonNode.Parse(SettingsIO.Serialize(first));
+                // 老推荐文件不含新增的开镜同步字段；本项只比较原有键位，新字段有独立保存兼容回归。
+                JsonObject inheritedKeys = (JsonObject)jd["Keys"];
+                foreach (string key in new string[] { "CancelAdsKeys", "MagazineCheckKey", "MagazineCheckModifiers",
+                    "MagazineCheckBlockSeconds", "WeaponAdsOn", "BlindFireAdsOn" }) inheritedKeys.Remove(key);
                 GlobalSettings det = GlobalSettings.CreateDefault(); det.ApplyLeoScreen(); det.DetectGameResolution(delegate { return new int[] { 2560, 1440 }; });
                 if (det.ResGameW != 2560 || det.ResAspect != "5:4") d += "detect " + det.ResGameW + " " + det.ResAspect + "; ";
                 HashSet<string> keys = new HashSet<string>();

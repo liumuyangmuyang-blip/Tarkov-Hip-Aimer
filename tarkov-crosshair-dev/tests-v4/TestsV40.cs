@@ -93,9 +93,9 @@ namespace TarkovCrosshair.Tests
         static void PrTwoPort(string px, bool toggleLean)
         {
             prChecks = 0;
-            // SprintSequences: 3 key orders x generic / left / right Shift
+            // 用户实测修正：先屏息再前进不关镜，独立顺序回归见 SprintOrderTests。
             foreach (int shift in new int[] { VkShift, VkLShift, VkRShift })
-                foreach (int first in new int[] { 0, VkW, shift })
+                foreach (int first in new int[] { 0, VkW })
                 {
                     string c = "(Shift " + shift + ", first " + first + ")";
                     Hx h = NewHx(toggleLean);
@@ -149,7 +149,10 @@ namespace TarkovCrosshair.Tests
                 h.Step(VkW, VkS, VkShift);
                 Vis(px, h, false, "后按后退时不把仍按住的 W 误认为前进");
                 h.Step(VkW, VkShift);
-                Vis(px, h, true, "松开后退恢复前进时可以触发奔跑取消");
+                Vis(px, h, false, "Shift 已按住时恢复前进不取消开镜");
+                h.Step(VkW);
+                h.Step(VkW, VkShift);
+                Vis(px, h, true, "恢复前进后新按 Shift 才取消开镜");
 
                 h = NewHx(toggleLean);
                 h.Config.AdsMode = "hold";

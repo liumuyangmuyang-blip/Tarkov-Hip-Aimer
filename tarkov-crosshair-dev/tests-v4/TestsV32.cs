@@ -125,7 +125,7 @@ namespace TarkovCrosshair.Tests
                     s.Fps = new double[] { 60, 144, 240, 360 }[it % 4];
                     bool model = false, blocked = false, prevRb = false, prevTab = false, prevEsc = false;
                     int[] keys = { RB, TAB, ESC, ALT, CTRL, 0x41, 0x44, 0x57, 0x01, 0x10 };
-                    bool prevSpr = false;
+                    bool prevShift = false;
                     for (int step = 0; step < 60; step++)
                     {
                         int vk = keys[r.Next(keys.Length)];
@@ -143,8 +143,10 @@ namespace TarkovCrosshair.Tests
                             if (!rb) blocked = false;
                             if (rb && !prevRb && !blocked) model = !model;
                             if ((tab && !prevTab) || (esc && !prevEsc)) model = false;
-                            bool spr = s.Down.Contains(0x10) && s.Down.Contains(0x57);
-                            if (spr && !prevSpr) model = false; prevSpr = spr;
+                            // 用户实测：先屏息再前进不关镜，只有前进时新按 Shift 才取消。
+                            bool shift = s.Down.Contains(0x10);
+                            if (shift && !prevShift && s.Down.Contains(0x57)) model = false;
+                            prevShift = shift;
                             prevRb = rb; prevTab = tab; prevEsc = esc;
                             if (s.E.AdsToggled != model) bad++;
                         }
@@ -153,14 +155,14 @@ namespace TarkovCrosshair.Tests
                 Check("V32-7 fuzz 2000 runs: latch matches model", bad == 0, "mismatched frames=" + bad);
             }
 
-            // 9. v3.3 冲刺取消开镜: Shift+W either order clears; Shift alone (屏息) keeps; W alone keeps; option off keeps
+            // 开镜按键顺序：先 W 后 Shift 取消，先 Shift 后 W 保留。
             {
                 const int SH = 0x10, W = 0x57;
                 KSim s = new KSim(G32("toggle")); s.Run(0.3);
                 s.Tap(RB); s.Press(SH); bool breath = s.Hidden && s.E.AdsToggled; s.Release(SH);
                 s.Press(W); bool walk = s.Hidden; s.Press(SH); bool a = s.Shown && !s.E.AdsToggled; s.Release(SH); s.Release(W);
-                s.Tap(RB); s.Press(SH); s.Press(W); bool b = s.Shown; s.Release(W); s.Release(SH);
-                s.Tap(RB); bool reaim = s.Hidden;
+                s.Tap(RB); s.Press(SH); s.Press(W); bool b = s.Hidden; s.Release(W); s.Release(SH);
+                s.Tap(RB); bool exited = s.Shown; s.Tap(RB); bool reaim = exited && s.Hidden;
                 GlobalSettings g = G32("toggle"); g.AdsCancelSprint = false; KSim o = new KSim(g); o.Run(0.3);
                 o.Tap(RB); o.Press(W); o.Press(SH); bool off = o.Hidden;
                 KSim h = new KSim(G32("hold")); h.Run(0.3); h.Press(RB); h.Press(W); h.Press(SH); bool hold = h.Hidden;

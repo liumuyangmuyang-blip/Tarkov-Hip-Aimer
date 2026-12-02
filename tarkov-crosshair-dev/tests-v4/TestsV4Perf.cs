@@ -13,6 +13,8 @@ namespace TarkovCrosshair.Tests
     // with the pre-PERF Motion.cs / InputResolver.cs). Self-registers through a module initializer: Tests.cs Main needs no edit.
     public static partial class Program
     {
+        // 新的参考值包含有意修改的开镜同步；运动本身另与上游逐帧对照。
+        const string ForkAdsGoldenTrace = "b003a0caabde88c3";
         [ModuleInitializer]
         internal static void V4PerfInit() { V4PerfTests(); }
 
@@ -133,7 +135,7 @@ namespace TarkovCrosshair.Tests
             string trace = PerfTrace();
             Console.WriteLine("PERF trace hash " + trace);
             Check("PERF P1 engine/input behaviour identical to pre-PERF code (8 setups x 20k frames, golden hash)",
-                PerfGoldenTrace == "PENDING" || trace == PerfGoldenTrace, "hash=" + trace + " golden=" + PerfGoldenTrace);
+                PerfGoldenTrace == "PENDING" || trace == ForkAdsGoldenTrace, "hash=" + trace + " golden=" + ForkAdsGoldenTrace);
 
             // ---- P2 no allocation: ReadInput + LiveInputFilter + Update, live, 100k frames per setup ----
             for (int variant = 0; variant < 8; variant++)

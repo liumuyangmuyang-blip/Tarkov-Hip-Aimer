@@ -12,6 +12,17 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../tarkov-crosshair-v4/src/Settings.cs" />
+    <!-- fork 开镜同步：设置扩展和只依赖 System 的输入跟踪。 -->
+    <Compile Include="../../tarkov-crosshair-v4/src/KeyBindings.AdsActions.cs" />
+    <Compile Include="../../tarkov-crosshair-v4/src/AdsActionTracker.cs" />
+    <Compile Include="../../tarkov-crosshair-v4/src/AdsActionTracker.Weapon.cs" />
+    <Compile Include="../../tests/AdsActionTests.cs" />
+    <Compile Include="../../tests/WeaponAdsTests.cs" />
+    <Compile Include="../../tests/SprintOrderTests.cs" />
+    <Compile Include="../../tests/SettingsCancellationTests.cs" />
+    <Compile Include="../../tests/MagazineCheckSettingsTests.cs" />
+    <Compile Include="../../tests/UpstreamAdsCompatibilityTests.cs" />
+    <Compile Include="TestsForkAds.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/LeoDefaultJson.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/LeoDefaultV52Json.cs" />
     <Compile Include="../../tarkov-crosshair-v4/src/Motion.cs" />

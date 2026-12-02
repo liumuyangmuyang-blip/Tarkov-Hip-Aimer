@@ -5,3 +5,5 @@
 - 反馈：liumuyangmuyang@gmail.com ｜ 抖音号 Muuslati
 
 源代码在 `tarkov-crosshair-v4/`，每次推送会在 GitHub 的 Windows 机器上自动编译和测试（Actions 页面）。
+
+本 fork 已同步上游 v5.3，并补充检查弹匣、盲射、切枪及持刀持雷的开镜同步修复。配置入口在“按键”页，具体规则、提交对照和验证结果见 [同步说明](docs/upstream-sync-v53.md)。

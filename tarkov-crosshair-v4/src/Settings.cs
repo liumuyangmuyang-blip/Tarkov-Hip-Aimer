@@ -10,7 +10,7 @@ using System.Runtime.Serialization.Json;
 namespace TarkovCrosshair
 {
     [DataContract]
-    public sealed class KeyBindings
+    public sealed partial class KeyBindings
     {
         [DataMember(Name = "Forward")] public int Forward;
         [DataMember(Name = "Back")] public int Back;
@@ -98,6 +98,7 @@ namespace TarkovCrosshair
             boost = VkXButton2; BoostPresent = true;
             LeanLeftMods = LeanRightMods = FireMods = AdsMods = ToggleMods = FreeLookMods = JumpMods = HandSwitchMods = 0;
             BoostMods = 0;
+            ResetAdsActions();
         }
 
         /// <summary>v4.0: 前后左右 are always W / S / A / D.</summary>
@@ -106,7 +107,13 @@ namespace TarkovCrosshair
         /// <summary>前进 / 后退 / 左移 / 右移 (fixed keys, no modifiers, not on the 按键 page).</summary>
         public static bool IsMovementAction(int action) { return action >= ActionForward && action <= ActionRight; }
 
-        public KeyBindings Clone() { return (KeyBindings)MemberwiseClone(); }
+        /// <summary>复制按键设置，取消键数组单独保存，避免编辑副本影响正在运行的配置。</summary>
+        public KeyBindings Clone()
+        {
+            KeyBindings copy = (KeyBindings)MemberwiseClone();
+            copy.CancelAdsKeys = CopyCancelKeys(CancelAdsKeys);
+            return copy;
+        }
 
         public int Get(int action)
         {
@@ -334,6 +341,7 @@ namespace TarkovCrosshair
             ToggleMods = NormalizeMods(Toggle, ToggleMods); FreeLookMods = NormalizeMods(FreeLook, FreeLookMods);
             JumpMods = NormalizeMods(Jump, JumpMods);
             HandSwitchMods = NormalizeMods(handSwitch, HandSwitchMods); BoostMods = NormalizeMods(boost, BoostMods);
+            ValidateAdsActions();
         }
 
         private static int Vk(int v, int def) { return (v >= 1 && v <= 254) ? v : def; }

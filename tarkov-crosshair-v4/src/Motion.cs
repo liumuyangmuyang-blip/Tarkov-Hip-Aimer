@@ -66,6 +66,8 @@ namespace TarkovCrosshair
         /// <summary>Leo round 2 (R3): weapon-switch handling is removed. Never set by ReadInput and ignored by the engine; kept only
         /// so older callers still compile.</summary>
         public bool WeaponMain, WeaponOther;
+        /// <summary>检查弹匣、盲射和武器操作的额外真实输入。</summary>
+        public AdsActionInput Actions;
     }
 
     /// <summary>Immutable snapshot of engine state for the status line.</summary>
@@ -143,6 +145,8 @@ namespace TarkovCrosshair
         private double lean, leanTarget;
         private bool adsToggled;
         private bool adsPressBlocked; // v3.2: this 开镜 press started with Alt/Ctrl held
+        // 额外操作只管理开镜记录，独立于新版的运动、弹药和丢雷隐藏功能。
+        private readonly AdsActionTracker adsActions = new AdsActionTracker();
         private double recoil;
         // v5.1.1 (X8, Leo 21 Nov option A): 1 = standing still (no move key), 0 = moving; eased with the move 总时长 so the
         // 站立 point fades out smoothly while leaning (lean then counts from the screen centre).
@@ -334,6 +338,7 @@ namespace TarkovCrosshair
             prevDir = -1; prevLean = 0; curDir = -1;
             lean = leanTarget = 0; leanCancelled = false; adsSprintCancelled = false;
             adsToggled = false; adsPressBlocked = false;
+            adsActions.Reset();
             recoil = 0;
             standStill = 1;
             standLeanU = 0;
@@ -492,6 +497,7 @@ namespace TarkovCrosshair
             i.Cancel = i.Tab || i.Esc;
             i.Mod = isDown(VkMenu) || isDown(VkControl);
             i.Shift = isDown(VkShift);
+            i.Actions = AdsActionTracker.Read(k, isDown);
             return i;
         }
 
@@ -501,6 +507,7 @@ namespace TarkovCrosshair
         {
             InputState i = ReadInput(g.Keys, isDown);
             i.Grenade = g.GrenadeKey > 0 && isDown(g.GrenadeKey);
+            i.Actions.DrawGrenade = g.Keys.WeaponAdsOn && i.Grenade;
             i.Reload = g.AmmoReloadKey > 0 && isDown(g.AmmoReloadKey);
             return i;
         }
@@ -861,6 +868,10 @@ namespace TarkovCrosshair
             }
             bool ringOnEdge = g.Enabled && !prevEnabled;
 
+            // 新版已有的回焦、预览和 F12 边界继续生效，倒数使用未经限幅的真实秒数。
+            if (ringOnEdge) adsActions.Reset();
+            adsActions.Update(live.Actions, g, preview || focusRegained || prevPreview != preview, preview, dt);
+
             double realDtMs = double.IsNaN(dt) || dt < 0 ? 0 : Math.Min(dt, 0.1) * 1000.0; // v5.1: ammo runs in real time
             // Preview: synthetic input, slow motion.
             if (preview)
@@ -1063,13 +1074,17 @@ namespace TarkovCrosshair
                 if (adsEdge && !adsPressBlocked) adsToggled = !adsToggled;
                 // v4.1 (BRUTE40 P2-3): every Tab or Esc press cancels, also while the other one is held.
                 bool cancelEdge = (input.Cancel && !prev.Cancel) || (input.Tab && !prev.Tab) || (input.Esc && !prev.Esc);
-                if (g.AdsCancelTabEsc && cancelEdge) adsToggled = false;
-                // v3.3 冲刺取消开镜: Shift + W together (either order) clears the latch. Shift alone (屏息) does not.
-                if (g.AdsCancelSprint && sprintEdge)
+                // 默认 Tab/Esc 和自定义取消键共用原有开关，直接构造的旧输入仍兼容。
+                bool defaultCancel = g.Keys.CancelAdsKeys != null && g.Keys.CancelAdsKeys.Length == 2 &&
+                    g.Keys.CancelAdsKeys[0] == VkTab && g.Keys.CancelAdsKeys[1] == VkEscape;
+                if (g.AdsCancelTabEsc && (adsActions.CancelPressed || (defaultCancel && cancelEdge))) adsToggled = false;
+                // 前进时新按 Shift 才取消开镜；先按住 Shift 屏息再前进保留开镜。
+                if (g.AdsCancelSprint && input.Fwd && input.Shift && !prev.Shift)
                 {
                     adsSprintCancelled = adsToggled;
                     adsToggled = false;
                 }
+                if (adsActions.BlockAds) adsToggled = false;
                 adsActive = adsToggled;
             }
             else

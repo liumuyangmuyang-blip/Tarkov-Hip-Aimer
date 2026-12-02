@@ -120,6 +120,7 @@ namespace TarkovCrosshair.Tests
             V4BruteTests();
             V4SettingsFixTests();
             V4AuditLogicTests();
+            ForkAdsTests();
 
             Console.WriteLine();
             V43PerfTests(); // v4.3 (W2): uses a worker thread, so it must run from Main, not a module initializer (init lock)
