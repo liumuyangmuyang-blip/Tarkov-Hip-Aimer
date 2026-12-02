@@ -2,7 +2,7 @@
 param([string]$MagazineCheckPreviewPath)
 $ErrorActionPreference = 'Stop'
 $repoPath = Split-Path -Parent $PSScriptRoot
-$sourcePaths = @(Get-ChildItem -LiteralPath (Join-Path $repoPath 'TarkovHipAimer\src') -Filter '*.cs' |
+$sourcePaths = @(Get-ChildItem -LiteralPath (Join-Path $repoPath 'tarkov-crosshair-v4\src') -Filter '*.cs' -Recurse |
     ForEach-Object { $_.FullName })
 $sourcePaths += Join-Path $PSScriptRoot 'CancelAdsKeysFormTests.cs'
 $sourcePaths += Join-Path $PSScriptRoot 'MagazineCheckFormTests.cs'

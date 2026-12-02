@@ -2,14 +2,17 @@
 $ErrorActionPreference = 'Stop'
 $repoPath = Split-Path -Parent $PSScriptRoot
 # 仅编译不依赖窗口的源码，拆分后的同类文件也会自动加入。
-$sourcePaths = @(Get-ChildItem -LiteralPath (Join-Path $repoPath 'TarkovHipAimer\src') -Filter '*.cs' |
-    Where-Object { $_.BaseName -in @('Settings', 'KeyBindings', 'InputResolver', 'AdsInput') -or $_.BaseName -like 'Motion*' } |
+$sourcePaths = @(Get-ChildItem -LiteralPath (Join-Path $repoPath 'tarkov-crosshair-v4\src') -Filter '*.cs' |
+    Where-Object { $_.BaseName -in @('Settings', 'InputResolver', 'AmmoModel', 'LeanCurve', 'LeoDefaultJson', 'LeoDefaultV52Json',
+        'RingRaster', 'StyleShapes', 'AmmoDisplay', 'LookFxSettings', 'OffsetUnits') -or
+        $_.BaseName -like 'Motion*' -or $_.BaseName -like 'AdsActionTracker*' -or $_.BaseName -eq 'KeyBindings.AdsActions' } |
     ForEach-Object { $_.FullName })
 Add-Type -Path ($sourcePaths + @(
-    (Join-Path $PSScriptRoot 'AdsCancellationTests.cs'),
+    (Join-Path $repoPath 'tarkov-crosshair-dev/tests-v4/LogStub.cs'),
     (Join-Path $PSScriptRoot 'AdsActionTests.cs'),
     (Join-Path $PSScriptRoot 'WeaponAdsTests.cs'),
     (Join-Path $PSScriptRoot 'SprintOrderTests.cs'),
+    (Join-Path $PSScriptRoot 'UpstreamAdsCompatibilityTests.cs'),
     (Join-Path $PSScriptRoot 'MagazineCheckSettingsTests.cs'),
     (Join-Path $PSScriptRoot 'SettingsCancellationTests.cs')))
 $pressed = [System.Collections.Generic.HashSet[int]]::new()
@@ -35,9 +38,8 @@ if ($alphas[6] -ne 1 -or $alphas[7] -ne 0) {
     throw ('退出背包后应显示、再次开镜应隐藏；实际 Alpha={0},{1}' -f $alphas[6], $alphas[7])
 }
 'PASS：原始 Tab 显隐反转场景'
-$inputChecks = [AdsCancellationTests]::Run()
 $settingsChecks = [SettingsCancellationTests]::Run()
-'PASS：输入到显隐 {0} 项，配置保存与兼容 {1} 项' -f $inputChecks, $settingsChecks
+'PASS：配置保存与兼容 {0} 项' -f $settingsChecks
 $actionChecks = [AdsActionTests]::Run()
 'PASS：弹匣检查与盲射 {0} 项' -f $actionChecks
 $magazineSettingsChecks = [MagazineCheckSettingsTests]::Run()
@@ -46,3 +48,4 @@ $weaponChecks = [WeaponAdsTests]::Run()
 'PASS：切枪、拔刀与投雷 {0} 项' -f $weaponChecks
 $sprintChecks = [SprintOrderTests]::Run()
 'PASS：屏息与前进按键顺序 {0} 项' -f $sprintChecks
+'PASS：v5.3 开关与改键兼容 {0} 项' -f [UpstreamAdsCompatibilityTests]::Run()

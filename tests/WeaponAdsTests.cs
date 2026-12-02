@@ -256,6 +256,7 @@ public static class WeaponAdsTests
             h.Engine.GameFocused = false;
             h.Step(0, key);
             h.Engine.GameFocused = true;
+            h.Step(0); // 沿用新版回焦抑制，之后再验证新的开镜点击。
             h.Step(0, 2);
             Visible(h, false, "其他窗口的切换按键不参与跟踪");
 
@@ -280,6 +281,7 @@ public static class WeaponAdsTests
         timer.Engine.GameFocused = false;
         timer.Step(2);
         timer.Engine.GameFocused = true;
+        timer.Step(0);
         timer.Step(0, 2);
         Visible(timer, false, "切出游戏时切枪倒数仍按真实时间经过");
 

@@ -171,6 +171,7 @@ public static class AdsActionTests
         h.Engine.GameFocused = false;
         h.Step(0, 162, 82);
         h.Engine.GameFocused = true;
+        h.Step(0); // 新版回焦时先接续按键历史，之后的新点击才算开镜。
         h.Step(0, 2);
         Visible(h, false, "其他窗口的组合不会触发检查");
 
@@ -180,6 +181,7 @@ public static class AdsActionTests
         h.Engine.GameFocused = false;
         h.Step(4);
         h.Engine.GameFocused = true;
+        h.Step(0);
         h.Step(0, 2);
         Visible(h, false, "切出游戏时计时仍按真实时间结束");
 
@@ -289,7 +291,7 @@ internal sealed class AdsActionHarness
         pressed.Clear();
         foreach (int key in keys) pressed.Add(key);
         InputState raw = FocusGate.KeysLive(Config.OnlyWhenGameFocused, Engine.GameFocused)
-            ? MotionEngine.ReadInput(Config.Keys, IsDown) : new InputState();
+            ? MotionEngine.ReadInput(Config, IsDown) : new InputState();
         Engine.Update(seconds, filter.Next(raw, Config.Enabled, Preview == PreviewMode.Live),
             Config.Active, Config, Preview, 1);
     }
